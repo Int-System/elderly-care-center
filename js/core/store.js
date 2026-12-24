@@ -1,0 +1,397 @@
+/* ECEMS — ชั้นข้อมูล (Data Access Layer)
+ * ตอนนี้อ่าน/เขียน LocalStorage  —  ออกแบบให้เปลี่ยนไปเรียก Backend API ได้ภายหลัง
+ * โดยโมดูลอื่นเรียกผ่าน E.store เท่านั้น ห้ามแตะ localStorage ตรง ๆ */
+(function (E) {
+  'use strict';
+  const PREFIX = 'ecems_';
+  const DATA_VERSION = 4;
+  const COLLECTIONS = [
+    'branches', 'buildings', 'floors', 'rooms', 'beds',
+    'patients', 'admissions', 'packages', 'service_items', 'patient_contracts', 'contract_history', 'approvals',
+    'staff', 'users', 'audit_log',
+    // Phase 2
+    'care_plans', 'care_records', 'vitals', 'medications', 'med_admins',
+    'shifts', 'shift_swaps', 'care_assignments', 'service_locations', 'homecare_visits', 'staff_presence',
+    'equipment', 'equipment_logs', 'inventory_items', 'stock_movements', 'menu_items', 'meal_plans', 'expenses',
+    // Phase 3
+    'suppliers', 'purchase_requests', 'purchase_orders', 'hospitals', 'branch_hospitals', 'emergencies',
+    'quality_templates', 'quality_checks', 'complaints', 'documents',
+    // Phase 4 — การเงิน (revenue = ใบแจ้งหนี้ พร้อมการรับชำระในแต่ละใบ)
+    'revenue', 'deposits', 'payroll', 'budget'
+  ];
+  const AUDIT_MAX = 3000;
+  const QUOTA = 5 * 1024 * 1024;
+
+  const DEFAULT_SETTINGS = {
+    companyName: 'สุขใจแคร์ กรุ๊ป (สำนักงานใหญ่)',
+    companyAddress: '99/9 ถนนตัวอย่าง แขวงตัวอย่าง เขตตัวอย่าง กรุงเทพมหานคร 10000',
+    companyPhone: '020000000',
+    companyTaxId: '',
+    dateEra: 'ce',
+    occupancyWarnPct: 90,
+    contractEndWarnDays: 30,
+    licenseWarnDays: 60,
+    expiryWarnDays: 30,
+    maintenanceWarnDays: 14,
+    discountApprovalPct: 10,
+    staffRatioDay: 6,
+    staffRatioNight: 10,
+    hqCanViewHealth: true,
+    prorationPolicy: 'daily',
+    homeLeavePolicy: 'full',
+    shifts: { morning: '07:00-15:00', afternoon: '15:00-23:00', night: '23:00-07:00' },
+    vitalLimits: { sysMin: 90, sysMax: 160, diaMin: 50, diaMax: 100, tempMin: 35.5, tempMax: 37.5, pulseMin: 50, pulseMax: 110, spo2Min: 94 },
+    medGraceMin: 30,
+    warrantyWarnDays: 30,
+    hcTravelBufferMin: 30,
+    hcUnassignedHours: 48,
+    hcCheckinLateMin: 15,
+    // Phase 7 — ผังศูนย์ 3D (นาที)
+    f3dDurMed: 5, f3dDurVital: 5, f3dDurMeal: 20, f3dDurTurn: 5, f3dDurBath: 15, f3dDurRound: 3, f3dDurClean: 8,
+    f3dRoundMin: 120, f3dPresenceMin: 15, f3dMeals: '07:30,11:30,14:30,17:00',
+    priceAlertPct: 10,          // เตือนเมื่อราคาซื้อแพงกว่าครั้งก่อนเกิน %
+    vatPct: 7,
+    poTolerancePct: 5,          // PO จาก PR ที่อนุมัติแล้ว ยอดเกิน PR ได้ไม่เกิน % นี้ โดยไม่ต้องอนุมัติซ้ำ
+    poLateDays: 0,              // เตือนเมื่อเลยวันที่คาดว่าจะได้รับสินค้า
+    attachMaxKB: 400,
+    qualityPassPct: 80,
+    // Phase 4 — การเงิน
+    ssoRate: 5,                 // ประกันสังคม ฝั่งลูกจ้าง (%)
+    ssoEmployerRate: 5,         // ประกันสังคม ฝั่งนายจ้าง (%) — ลงเป็นค่าใช้จ่าย
+    ssoMaxWage: 17500,          // ฐานค่าจ้างสูงสุดที่ใช้คำนวณประกันสังคม (บาท/เดือน)
+    otHoursPerShift: 8,         // เวรที่ทำเครื่องหมาย OT นับเป็นชั่วโมง OT กี่ชั่วโมง
+    workHoursPerDay: 8,
+    budgetWarnPct: 90,
+    receivableWarnDays: 30,     // แจ้งเตือนหนี้ค้างชำระเกินกี่วันหลังครบกำหนด
+    centralAllocation: 'revenue', // ปันส่วนค่าใช้จ่ายส่วนกลาง: none | revenue
+    openingCash: 0,             // เงินสดยกมา ณ วันเริ่มใช้ระบบ
+    paymentMethods: ['เงินโอน', 'เงินสด', 'บัตรเครดิต', 'เช็ค', 'QR พร้อมเพย์'],
+    expenseCats: [
+      { name: 'ค่าแรงพนักงาน', subs: [['เงินเดือน', 1], ['ค่าแรงรายวัน', 0], ['OT', 0], ['เบี้ยเลี้ยง', 0], ['ค่าตอบแทน Home Care', 0], ['โบนัส', 1], ['สวัสดิการ', 1], ['ประกันสังคม', 1]] },
+      { name: 'ค่าอุปกรณ์', subs: [['ซื้ออุปกรณ์', 1], ['ซ่อมแซม', 1], ['บำรุงรักษา', 1]] },
+      { name: 'ค่าอาหาร', subs: [['วัตถุดิบ', 0], ['อาหารประจำวัน', 0], ['อาหารเฉพาะโรค', 0], ['น้ำดื่ม', 0]] },
+      { name: 'ค่ายาและเวชภัณฑ์', subs: [['ยาสามัญ', 0], ['ยาประจำตัว', 0], ['เวชภัณฑ์', 0], ['อุปกรณ์การแพทย์สิ้นเปลือง', 0]] },
+      { name: 'ค่าทำความสะอาด', subs: [['น้ำยาทำความสะอาด', 0], ['อุปกรณ์ทำความสะอาด', 0], ['ค่าจ้างแม่บ้าน', 1], ['ค่าบริการภายนอก', 1]] },
+      { name: 'ค่าอาคารและสาธารณูปโภค', subs: [['ค่าไฟฟ้า', 1], ['ค่าน้ำ', 1], ['ค่าอินเทอร์เน็ต', 1], ['ค่าเช่า', 1], ['ค่าซ่อมแซมอาคาร', 1]] },
+      { name: 'ค่าใช้จ่ายอื่น ๆ', subs: [['ค่าน้ำมัน', 0], ['ค่าขนส่ง', 0], ['ค่าเดินทาง', 0], ['ค่าใช้จ่ายเบ็ดเตล็ด', 1]] }
+    ],
+    prefixes: {
+      branches: 'BR-{000}', buildings: 'BD-{000}', floors: 'FL-{000}', rooms: 'RM-{0000}', beds: 'BED-{0000}',
+      patients: 'PT-{00000}', staff: 'EMP-{0000}', packages: 'PKG-{000}', service_items: 'SVC-{000}',
+      patient_contracts: 'CT-{YYYY}-{0000}', admissions: 'ADM-{YYYY}-{00000}', approvals: 'APV-{YYYY}-{0000}',
+      medications: 'RX-{00000}', service_locations: 'LOC-{0000}', homecare_visits: 'HV-{YYYY}-{00000}',
+      equipment: 'EQ-{0000}', inventory_items: 'INV-{0000}', menu_items: 'MENU-{000}', expenses: 'EXP-{YYYY}-{00000}',
+      suppliers: 'VD-{000}', purchase_requests: 'PR-{YYYY}-{0000}', purchase_orders: 'PO-{YYYY}-{0000}', hospitals: 'HOS-{000}',
+      emergencies: 'EM-{YYYY}-{0000}', quality_templates: 'QT-{00}', quality_checks: 'QC-{YYYY}-{0000}', complaints: 'CP-{YYYY}-{0000}',
+      documents: 'DOC-{YYYY}-{0000}',
+      revenue: 'INV-{YYYY}-{00000}', receipts: 'RC-{YYYY}-{00000}', deposits: 'DP-{YYYY}-{00000}', payroll: 'PAY-{YYYY}-{000}'
+    }
+  };
+
+  const cache = {};
+  let settingsCache = null;
+  const listeners = [];
+  const tabId = Math.random().toString(36).slice(2);
+  let channel = null;
+  try { channel = new BroadcastChannel('ecems'); } catch (e) { channel = null; }
+
+  const S = { COLLECTIONS, PREFIX, DATA_VERSION };
+  const key = c => PREFIX + c;
+  const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+
+  function load(c) {
+    if (!cache[c]) {
+      try { cache[c] = JSON.parse(localStorage.getItem(key(c)) || '[]'); }
+      catch (e) { cache[c] = []; }
+      if (!Array.isArray(cache[c])) cache[c] = [];
+    }
+    return cache[c];
+  }
+  function persist(c) {
+    try { localStorage.setItem(key(c), JSON.stringify(cache[c])); }
+    catch (e) {
+      if (E.ui) E.ui.toast('บันทึกไม่สำเร็จ: พื้นที่จัดเก็บของ Browser เต็ม กรุณา Backup แล้วลบข้อมูลที่ไม่ใช้', 'error');
+      throw e;
+    }
+  }
+  function emit(c, remote) {
+    listeners.forEach(fn => { try { fn(c, !!remote); } catch (e) { console.error(e); } });
+    if (!remote && channel) { try { channel.postMessage({ c, from: tabId }); } catch (e) { /* ignore */ } }
+  }
+  function invalidate(c) {
+    if (c === 'settings') settingsCache = null;
+    else if (c === '*') { Object.keys(cache).forEach(k => delete cache[k]); settingsCache = null; }
+    else delete cache[c];
+  }
+  if (channel) channel.onmessage = ev => {
+    const m = ev.data || {};
+    if (m.from === tabId) return;
+    invalidate(m.c); emit(m.c, true);
+  };
+  window.addEventListener('storage', ev => {
+    if (!ev.key || !ev.key.startsWith(PREFIX)) return;
+    const c = ev.key.slice(PREFIX.length);
+    invalidate(c === 'session' ? 'session' : c);
+    emit(c, true);
+  });
+
+  S.uuid = () => {
+    try { if (crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* ignore */ }
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  };
+  const actor = () => {
+    const u = E.auth && E.auth.user && E.auth.user();
+    return u ? { id: u.id, name: u.displayName } : { id: 'system', name: 'ระบบ' };
+  };
+
+  S.on = fn => listeners.push(fn);
+  S.off = fn => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+  S.all = c => load(c);
+  S.get = (c, id) => id ? (load(c).find(r => r.id === id) || null) : null;
+  S.find = (c, pred) => load(c).filter(pred);
+  S.first = (c, pred) => load(c).find(pred) || null;
+
+  /* ---------- Audit log ---------- */
+  function diff(before, after) {
+    const out = {};
+    const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
+    keys.forEach(k => {
+      if (['updatedAt', 'updatedBy', 'version', 'photo', 'image'].includes(k)) return;
+      const a = JSON.stringify(before ? before[k] : undefined), b = JSON.stringify(after ? after[k] : undefined);
+      if (a !== b) out[k] = [before ? before[k] : null, after ? after[k] : null];
+    });
+    return out;
+  }
+  S.audit = (action, collection, recordId, summary, changes) => {
+    const log = load('audit_log');
+    const a = actor();
+    log.push({
+      id: S.uuid(), at: new Date().toISOString(), userId: a.id, userName: a.name,
+      action, collection, recordId: recordId || null, summary: summary || '', changes: changes || null
+    });
+    if (log.length > AUDIT_MAX) log.splice(0, log.length - AUDIT_MAX);
+    persist('audit_log');
+    emit('audit_log');
+  };
+
+  /* ---------- CRUD ---------- */
+  S.insert = (c, rec, opts = {}) => {
+    const list = load(c);
+    const a = actor();
+    const now = new Date().toISOString();
+    const r = Object.assign({ id: S.uuid(), isActive: true }, rec, { createdAt: now, createdBy: a.name, updatedAt: now, updatedBy: a.name, version: 1 });
+    if (!r.code && S.settings().prefixes[c]) r.code = S.nextCode(c);
+    list.push(r);
+    persist(c);
+    if (opts.audit !== false) S.audit('create', c, r.id, opts.summary || ('เพิ่ม ' + (r.code || r.name || r.id)), null);
+    if (!opts.silent) emit(c);
+    return r;
+  };
+  S.update = (c, id, patch, opts = {}) => {
+    const list = load(c);
+    const i = list.findIndex(r => r.id === id);
+    if (i < 0) throw new Error('ไม่พบรายการ');
+    const before = clone(list[i]);
+    const a = actor();
+    list[i] = Object.assign({}, list[i], patch, { updatedAt: new Date().toISOString(), updatedBy: a.name, version: (list[i].version || 1) + 1 });
+    persist(c);
+    const ch = diff(before, list[i]);
+    if (opts.audit !== false && Object.keys(ch).length) S.audit(opts.action || 'update', c, id, opts.summary || ('แก้ไข ' + (list[i].code || list[i].name || id)), ch);
+    if (!opts.silent) emit(c);
+    return list[i];
+  };
+  S.remove = (c, id, opts = {}) => {
+    const list = load(c);
+    const i = list.findIndex(r => r.id === id);
+    if (i < 0) return false;
+    const before = list[i];
+    list.splice(i, 1);
+    persist(c);
+    if (opts.audit !== false) S.audit('delete', c, id, opts.summary || ('ลบ ' + (before.code || before.name || id)), diff(before, null));
+    if (!opts.silent) emit(c);
+    return true;
+  };
+  S.replaceAll = (c, arr) => { cache[c] = arr; persist(c); };
+  S.notify = c => emit(c);
+
+  /* ---------- รหัสอัตโนมัติ ---------- */
+  // codes: ระบุรายการรหัสที่มีอยู่เอง (เช่น เลขที่ใบเสร็จที่เก็บอยู่ภายในใบแจ้งหนี้)
+  S.nextCode = (c, dateIso, codes) => {
+    const pat = (S.settings().prefixes || {})[c];
+    if (!pat) return '';
+    const d = dateIso ? (E.fmt.parseISO(dateIso) || new Date()) : new Date();
+    const be = d.getFullYear() + 543;
+    const p = pat.replace('{YYYY}', be).replace('{YY}', String(be).slice(2)).replace('{MM}', String(d.getMonth() + 1).padStart(2, '0'));
+    const m = p.match(/\{(0+)\}/);
+    if (!m) return p;
+    const head = p.slice(0, m.index), tail = p.slice(m.index + m[0].length);
+    let max = 0;
+    (codes || load(c).map(r => r.code)).forEach(code => {
+      code = code || '';
+      if (code.startsWith(head) && code.endsWith(tail)) {
+        const n = parseInt(code.slice(head.length, code.length - tail.length), 10);
+        if (n > max) max = n;
+      }
+    });
+    return head + String(max + 1).padStart(m[1].length, '0') + tail;
+  };
+
+  /* ---------- ความสัมพันธ์ (ป้องกันการลบข้อมูลที่ถูกอ้างอิง) ---------- */
+  const REFS = [
+    ['buildings', 'branchId', 'branches', 'อาคาร'], ['floors', 'buildingId', 'buildings', 'ชั้น'],
+    ['rooms', 'floorId', 'floors', 'ห้อง'], ['beds', 'roomId', 'rooms', 'เตียง'], ['beds', 'branchId', 'branches', 'เตียง'],
+    ['patients', 'branchId', 'branches', 'ผู้สูงอายุ'], ['patients', 'bedId', 'beds', 'ผู้สูงอายุที่ใช้เตียง'],
+    ['beds', 'patientId', 'patients', 'เตียง'], ['admissions', 'patientId', 'patients', 'ประวัติการเข้าพัก'],
+    ['admissions', 'bedId', 'beds', 'ประวัติการเข้าพัก'], ['admissions', 'toBedId', 'beds', 'ประวัติการเข้าพัก'],
+    ['patient_contracts', 'patientId', 'patients', 'สัญญาบริการ'], ['patient_contracts', 'packageId', 'packages', 'สัญญาบริการ'],
+    ['patient_contracts', 'branchId', 'branches', 'สัญญาบริการ'], ['staff', 'branchId', 'branches', 'พนักงาน'],
+    ['users', 'staffId', 'staff', 'บัญชีผู้ใช้'], ['users', 'branchId', 'branches', 'บัญชีผู้ใช้'],
+    ['branches', 'managerStaffId', 'staff', 'สาขา (ผู้จัดการ)'],
+    ['care_plans', 'patientId', 'patients', 'แผนการดูแล'], ['care_records', 'patientId', 'patients', 'บันทึกการดูแล'],
+    ['vitals', 'patientId', 'patients', 'สัญญาณชีพ'], ['medications', 'patientId', 'patients', 'คำสั่งใช้ยา'],
+    ['med_admins', 'orderId', 'medications', 'ประวัติการให้ยา'], ['medications', 'drugItemId', 'inventory_items', 'คำสั่งใช้ยา'],
+    ['shifts', 'staffId', 'staff', 'ตารางเวร'], ['staff_presence', 'staffId', 'staff', 'การยืนยันตำแหน่งในผัง 3D'], ['staff_presence', 'bedId', 'beds', 'การยืนยันตำแหน่งในผัง 3D'], ['care_assignments', 'staffId', 'staff', 'การมอบหมายผู้ดูแล'],
+    ['service_locations', 'patientId', 'patients', 'สถานที่รับบริการ'], ['homecare_visits', 'patientId', 'patients', 'งาน Home Care'],
+    ['homecare_visits', 'locationId', 'service_locations', 'งาน Home Care'], ['homecare_visits', 'contractId', 'patient_contracts', 'งาน Home Care'],
+    ['equipment', 'branchId', 'branches', 'อุปกรณ์'], ['equipment_logs', 'equipmentId', 'equipment', 'ประวัติอุปกรณ์'],
+    ['stock_movements', 'itemId', 'inventory_items', 'รายการเคลื่อนไหวสินค้า'], ['stock_movements', 'branchId', 'branches', 'รายการเคลื่อนไหวสินค้า'],
+    ['meal_plans', 'menuId', 'menu_items', 'ตารางอาหาร'], ['meal_plans', 'branchId', 'branches', 'ตารางอาหาร'],
+    ['expenses', 'branchId', 'branches', 'ค่าใช้จ่าย'],
+    ['inventory_items', 'supplierId', 'suppliers', 'สินค้า (ผู้จำหน่ายหลัก)'], ['purchase_requests', 'supplierId', 'suppliers', 'ใบขอซื้อ'],
+    ['purchase_orders', 'supplierId', 'suppliers', 'ใบสั่งซื้อ'], ['purchase_requests', 'branchId', 'branches', 'ใบขอซื้อ'],
+    ['purchase_orders', 'branchId', 'branches', 'ใบสั่งซื้อ'], ['expenses', 'supplierId', 'suppliers', 'ค่าใช้จ่าย'],
+    ['branch_hospitals', 'hospitalId', 'hospitals', 'เครือข่ายโรงพยาบาลของสาขา'], ['branch_hospitals', 'branchId', 'branches', 'เครือข่ายโรงพยาบาล'],
+    ['emergencies', 'hospitalId', 'hospitals', 'เหตุฉุกเฉิน'], ['emergencies', 'patientId', 'patients', 'เหตุฉุกเฉิน'],
+    ['emergencies', 'branchId', 'branches', 'เหตุฉุกเฉิน'], ['service_locations', 'hospitalId', 'hospitals', 'สถานที่รับบริการ Home Care'],
+    ['quality_checks', 'templateId', 'quality_templates', 'ผลการตรวจคุณภาพ'], ['quality_checks', 'branchId', 'branches', 'ผลการตรวจคุณภาพ'],
+    ['complaints', 'branchId', 'branches', 'ข้อร้องเรียน/ปัญหา'], ['complaints', 'patientId', 'patients', 'ข้อร้องเรียน/ปัญหา'],
+    ['documents', 'branchId', 'branches', 'เอกสาร'],
+    ['revenue', 'patientId', 'patients', 'ใบแจ้งหนี้'], ['revenue', 'branchId', 'branches', 'ใบแจ้งหนี้'], ['revenue', 'contractId', 'patient_contracts', 'ใบแจ้งหนี้'],
+    ['deposits', 'patientId', 'patients', 'เงินมัดจำ'], ['payroll', 'branchId', 'branches', 'งวดเงินเดือน'], ['budget', 'branchId', 'branches', 'งบประมาณ']
+  ];
+  // อ้างอิงแบบรายการ (array)
+  const ARRAY_REFS = [
+    ['homecare_visits', 'staffIds', 'staff', 'งาน Home Care'], ['care_assignments', 'patientIds', 'patients', 'การมอบหมายผู้ดูแล']
+  ];
+  S.references = (c, id) => {
+    const out = {};
+    REFS.filter(r => r[2] === c).forEach(([from, field, , label]) => {
+      const n = load(from).filter(x => x[field] === id).length;
+      if (n) out[label] = (out[label] || 0) + n;
+    });
+    ARRAY_REFS.filter(r => r[2] === c).forEach(([from, field, , label]) => {
+      const n = load(from).filter(x => Array.isArray(x[field]) && x[field].includes(id)).length;
+      if (n) out[label] = (out[label] || 0) + n;
+    });
+    if (c === 'inventory_items') {
+      const k = load('purchase_requests').filter(x => (x.lines || []).some(l => l.itemId === id)).length + load('purchase_orders').filter(x => (x.lines || []).some(l => l.itemId === id)).length;
+      if (k) out['ใบขอซื้อ/ใบสั่งซื้อ'] = k;
+      const n = load('menu_items').filter(x => (x.ingredients || []).some(g => g.itemId === id)).length;
+      if (n) out['สูตรอาหาร'] = n;
+    }
+    if (c === 'service_items') {
+      const n = load('patient_contracts').filter(x => (x.addons || []).some(a => a.serviceItemId === id)).length;
+      if (n) out['สัญญา (บริการเสริม)'] = n;
+    }
+    return Object.entries(out).map(([k, v]) => `${k} ${v} รายการ`);
+  };
+
+  /* ---------- Settings ---------- */
+  S.settings = () => {
+    if (!settingsCache) {
+      let s = {};
+      try { s = JSON.parse(localStorage.getItem(key('settings')) || '{}') || {}; } catch (e) { s = {}; }
+      settingsCache = Object.assign({}, clone(DEFAULT_SETTINGS), s);
+      settingsCache.prefixes = Object.assign({}, DEFAULT_SETTINGS.prefixes, s.prefixes || {});
+      settingsCache.shifts = Object.assign({}, DEFAULT_SETTINGS.shifts, s.shifts || {});
+      settingsCache.vitalLimits = Object.assign({}, DEFAULT_SETTINGS.vitalLimits, s.vitalLimits || {});
+    }
+    return settingsCache;
+  };
+  S.saveSettings = (patch, opts = {}) => {
+    const before = clone(S.settings());
+    const next = Object.assign({}, before, patch);
+    localStorage.setItem(key('settings'), JSON.stringify(next));
+    settingsCache = null;
+    if (opts.audit !== false) S.audit('update', 'settings', null, 'แก้ไขการตั้งค่าระบบ', diff(before, next));
+    emit('settings');
+  };
+  S.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
+  S.hasData = () => localStorage.getItem(key('settings')) !== null && localStorage.getItem(key('branches')) !== null;
+
+  /* ---------- Session (ผู้ใช้ปัจจุบัน) ---------- */
+  S.session = () => { try { return JSON.parse(localStorage.getItem(key('session')) || 'null'); } catch (e) { return null; } };
+  S.setSession = s => { if (s) localStorage.setItem(key('session'), JSON.stringify(s)); else localStorage.removeItem(key('session')); };
+
+  /* ---------- Backup / Restore / Reset ---------- */
+  S.exportAll = () => {
+    const data = {};
+    COLLECTIONS.forEach(c => { data[c] = load(c); });
+    return { app: 'ECEMS', dataVersion: DATA_VERSION, exportedAt: new Date().toISOString(), settings: S.settings(), data };
+  };
+  S.validateBackup = obj => {
+    const errs = [];
+    if (!obj || typeof obj !== 'object') return ['ไฟล์ไม่ใช่ JSON ที่ถูกต้อง'];
+    if (obj.app !== 'ECEMS') errs.push('ไฟล์นี้ไม่ใช่ไฟล์ Backup ของ ECEMS');
+    if (typeof obj.dataVersion !== 'number' || obj.dataVersion > DATA_VERSION) errs.push('เวอร์ชันข้อมูลไม่รองรับ');
+    if (!obj.data || typeof obj.data !== 'object') errs.push('ไม่พบส่วนข้อมูล (data)');
+    else {
+      ['branches', 'users'].forEach(c => { if (!Array.isArray(obj.data[c]) || !obj.data[c].length) errs.push(`ไม่พบข้อมูลที่จำเป็น: ${c}`); });
+      Object.entries(obj.data).forEach(([c, arr]) => {
+        if (!COLLECTIONS.includes(c)) return;
+        if (!Array.isArray(arr)) errs.push(`${c} ต้องเป็นรายการ (array)`);
+        else if (arr.some(r => !r || typeof r !== 'object' || !r.id)) errs.push(`${c} มีรายการที่ไม่มี id`);
+        else {
+          const ids = new Set(arr.map(r => r.id));
+          if (ids.size !== arr.length) errs.push(`${c} มี id ซ้ำ`);
+        }
+      });
+    }
+    return errs;
+  };
+  S.backupSummary = obj => COLLECTIONS.filter(c => obj.data && Array.isArray(obj.data[c])).map(c => ({ c, n: obj.data[c].length }));
+  S.restore = obj => {
+    const errs = S.validateBackup(obj);
+    if (errs.length) throw new Error(errs.join('\n'));
+    S.clearAll(true);
+    COLLECTIONS.forEach(c => { cache[c] = Array.isArray(obj.data[c]) ? obj.data[c] : []; persist(c); });
+    localStorage.setItem(key('settings'), JSON.stringify(obj.settings || DEFAULT_SETTINGS));
+    settingsCache = null;
+    S.audit('restore', 'system', null, 'กู้คืนข้อมูลจากไฟล์ Backup (' + (obj.exportedAt || '') + ')');
+    emit('*');
+  };
+  S.clearAll = keepSession => {
+    Object.keys(localStorage).filter(k => k.startsWith(PREFIX) && k !== PREFIX + '_quota' && !(keepSession && k === key('session'))).forEach(k => localStorage.removeItem(k));
+    invalidate('*');
+  };
+
+  /* ขนาดพื้นที่จริงของ Browser นี้ — วัดครั้งเดียวด้วยการลองเขียนข้อมูลทดสอบ (ภาษาไทย) แล้วลบทิ้ง
+   * Browser แต่ละตัวให้พื้นที่ไม่เท่ากัน (ประมาณ 2.5–5 ล้านตัวอักษร) · ถ้าวัดไม่ได้ใช้ค่าปลอดภัย 5 MB (UTF-16) */
+  const QUOTA_KEY = PREFIX + '_quota';
+  const usedChars = () => Object.keys(localStorage).reduce((n, k) => n + k.length + (localStorage.getItem(k) || '').length, 0);
+  S.probeQuota = () => {
+    const probeKey = PREFIX + '_probe';
+    let lo = 0, hi = 12e6;
+    try {
+      while (hi - lo > 64e3) {
+        const mid = Math.floor((lo + hi) / 2);
+        try { localStorage.setItem(probeKey, 'ก'.repeat(mid)); lo = mid; } catch (e) { hi = mid; }
+        localStorage.removeItem(probeKey);
+      }
+    } catch (e) { return null; }
+    const chars = usedChars() + lo;
+    try { localStorage.setItem(QUOTA_KEY, JSON.stringify({ chars, at: new Date().toISOString() })); } catch (e) { /* ignore */ }
+    return chars;
+  };
+  S.quotaChars = () => {
+    try { const q = JSON.parse(localStorage.getItem(QUOTA_KEY) || 'null'); if (q && q.chars > 0) return q.chars; } catch (e) { /* ignore */ }
+    return null;
+  };
+  S.usage = () => {
+    const chars = usedChars(), q = S.quotaChars();
+    const quota = q ? q * 2 : QUOTA;
+    return { bytes: chars * 2, quota, pct: chars * 2 / quota * 100, measured: !!q };
+  };
+
+  E.store = S;
+})(window.ECEMS);
