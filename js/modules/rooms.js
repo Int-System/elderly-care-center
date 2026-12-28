@@ -2,7 +2,7 @@
 (function (E) {
   'use strict';
   const esc = s => E.fmt.esc(s);
-  const state = { branchId: null, buildingId: '', tab: 'map' };
+  const state = { branchId: null, buildingId: '', tab: 'map', bedFilter: '' };
 
   /* ---------- ชุดคำสั่งเตียง (ใช้ร่วมกันหลายหน้า) ---------- */
   const BA = {};
@@ -148,15 +148,9 @@
       <div class="row">${branches.length > 1 ? `<label class="small muted">สาขา</label><select id="rb" style="width:auto">${branches.map(b => `<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : `<b>${esc(br.name)}</b>`}</div></div>`);
     el.appendChild(head);
     const sel = head.querySelector('#rb');
-    if (sel) sel.addEventListener('change', () => { state.branchId = sel.value; state.buildingId = ''; E.app.route(); });
+    if (sel) sel.addEventListener('change', () => { state.branchId = sel.value; state.buildingId = ''; state.bedFilter = ''; E.app.route(); });
     const st = E.calc.bedStats([br.id]);
-    el.appendChild(U.h(`<div class="grid grid-kpi" style="margin-bottom:16px">
-      ${U.kpi('เตียงทั้งหมด', F.int(st.total), `พร้อมให้บริการ ${st.serviceable}`)}
-      ${U.kpi('ว่าง', F.int(st.available), 'พร้อมรับผู้สูงอายุ')}
-      ${U.kpi('จองแล้ว', F.int(st.reserved))}
-      ${U.kpi('มีผู้ใช้งาน', F.int(st.occupied))}
-      ${U.kpi('ปิดปรับปรุง / ไม่พร้อม', `${st.maintenance} / ${st.unavailable}`)}
-      ${U.kpi('อัตราการใช้เตียง', F.pct(st.occupancyPct), 'ใช้งาน ÷ เตียงพร้อมให้บริการ', 'accent')}</div>`));
+    el.appendChild(U.h(bedSummary(st)));
     el.appendChild(U.tabs([
       { key: 'map', label: 'ผังเตียง', render: b => bedMap(b, br) },
       { key: 'rooms', label: 'ห้อง', render: b => roomsTab(b, br) },
@@ -165,55 +159,140 @@
     ], state.tab, k => { state.tab = k; }));
   }
 
+  /* สรุปเตียงของสาขา: วงแหวนอัตราการใช้เตียง + ตัวเลขแต่ละสถานะ + แถบสัดส่วน */
+  function bedSummary(st) {
+    const F = E.fmt, pct = Math.max(0, Math.min(100, Number(st.occupancyPct) || 0)), R = 34, len = 2 * Math.PI * R;
+    const closed = st.maintenance + st.unavailable;
+    const parts = [['occupied', st.occupied], ['reserved', st.reserved], ['available', st.available], ['maintenance', closed]].filter(x => x[1] > 0);
+    const item = (cls, label, n, hint) => `<div class="bs-item ${cls}"><div class="l"><i></i>${label}</div><div class="v">${F.int(n)}</div><div class="h">${hint}</div></div>`;
+    return `<div class="card bed-sum">
+      <div class="bs-ring"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${R}"/>${pct ? `<circle class="on" cx="42" cy="42" r="${R}" stroke-dasharray="${(len * pct / 100).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 42 42)"/>` : ''}</svg>
+        <div><div class="l">อัตราการใช้เตียง</div><div class="v">${F.pct(st.occupancyPct)}</div><div class="h">ใช้งาน ${F.int(st.occupied)} จาก ${F.int(st.serviceable)} เตียงที่พร้อมให้บริการ</div></div></div>
+      <div class="bs-main"><div class="bs-items">
+        ${item('available', 'ว่าง', st.available, 'พร้อมรับผู้สูงอายุ')}
+        ${item('occupied', 'มีผู้ใช้งาน', st.occupied, 'รวมผู้ที่กลับบ้านชั่วคราว')}
+        ${item('reserved', 'จองแล้ว', st.reserved, 'รอวันเข้าพัก')}
+        ${item('maintenance', 'ปิด / ไม่พร้อม', closed, `ปิดปรับปรุง ${st.maintenance} · ไม่พร้อม ${st.unavailable}`)}</div>
+        <div class="bs-bar" role="img" aria-label="สัดส่วนสถานะเตียงทั้งหมด ${st.total} เตียง">${parts.map(([k, n]) => `<span class="${k}" style="flex:${n}"></span>`).join('')}</div>
+        <div class="h">เตียงทั้งหมด ${F.int(st.total)} เตียง</div></div></div>`;
+  }
+
   function bedMap(el, br) {
     const S = E.store, F = E.fmt, U = E.ui;
     const buildings = S.find('buildings', b => b.branchId === br.id && b.isActive !== false);
     if (!buildings.length) { el.appendChild(U.empty('สาขานี้ยังไม่มีอาคาร', E.auth.can('rooms', 'edit') ? 'ไปสร้างอาคารและชั้น' : null, () => { state.tab = 'struct'; E.app.route(); })); return; }
     if (state.buildingId && !buildings.some(b => b.id === state.buildingId)) state.buildingId = '';
-    const top = U.h(`<div class="row" style="margin-bottom:12px"><div class="legend">
-      <span><i class="lg-available"></i>ว่าง</span><span><i class="lg-reserved"></i>จองแล้ว</span><span><i class="lg-occupied"></i>มีผู้ใช้งาน</span>
-      <span><i class="bed home-leave" style="min-height:0;padding:0"></i>กลับบ้านชั่วคราว</span><span><i class="lg-maintenance"></i>ปิดปรับปรุง</span><span><i class="lg-unavailable"></i>ไม่พร้อมใช้งาน</span></div>
-      <div class="spacer"></div><select id="bf" style="width:auto"><option value="">ทุกอาคาร</option>${buildings.map(b => `<option value="${b.id}" ${b.id === state.buildingId ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
-      <input type="search" id="bq" placeholder="ค้นหาชื่อผู้สูงอายุ/ห้อง…" style="width:220px"></div>`);
-    el.appendChild(top);
-    top.querySelector('#bf').addEventListener('change', e => { state.buildingId = e.target.value; E.app.route(); });
-    const wrap = U.h('<div></div>');
-    el.appendChild(wrap);
     const showHealth = E.auth.canViewHealth();
-    buildings.filter(b => !state.buildingId || b.id === state.buildingId).forEach(bd => {
+    const byNo = (a, b) => String(a.bedNo).localeCompare(String(b.bedNo), 'th', { numeric: true });
+    const floors = [];
+    buildings.filter(b => !state.buildingId || b.id === state.buildingId).forEach(bd =>
       S.find('floors', f => f.buildingId === bd.id && f.isActive !== false).sort((a, b) => a.level - b.level).forEach(fl => {
-        const rooms = S.find('rooms', r => r.floorId === fl.id && r.isActive !== false).sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
-        const block = U.h(`<div class="floor-block card card-pad" style="margin-bottom:14px"><div class="row" style="margin-bottom:10px"><h3>${esc(bd.name)} · ${esc(fl.name)}</h3><span class="small muted">${rooms.length} ห้อง</span></div><div class="rooms-grid"></div></div>`);
-        const grid = block.querySelector('.rooms-grid');
-        if (!rooms.length) grid.appendChild(U.h('<div class="small muted">ยังไม่มีห้องในชั้นนี้</div>'));
-        rooms.forEach(rm => {
-          const beds = S.find('beds', x => x.roomId === rm.id && x.isActive !== false).sort((a, b) => String(a.bedNo).localeCompare(String(b.bedNo), 'th', { numeric: true }));
-          const card = U.h(`<div class="room-card" data-q="${esc(rm.name.toLowerCase())}"><div class="rh"><b>${esc(rm.name)}</b><span class="muted">${esc(rm.type)}</span></div><div class="beds"></div></div>`);
-          const bwrap = card.querySelector('.beds');
-          if (!beds.length) bwrap.appendChild(U.h('<div class="small muted">ยังไม่มีเตียง</div>'));
-          beds.forEach(bed => {
+        const rooms = S.find('rooms', r => r.floorId === fl.id && r.isActive !== false).sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }))
+          .map(rm => ({ rm, beds: S.find('beds', x => x.roomId === rm.id && x.isActive !== false).sort(byNo).map(bed => {
             const p = bed.patientId ? S.get('patients', bed.patientId) : null;
-            const leave = p && p.status === 'home_leave';
-            const sub = p ? esc(F.personName(p)) : esc(F.statusText('bedStatus', bed.status));
-            const extra = p && bed.status === 'occupied' ? `<div class="small" style="opacity:.8">${leave ? 'กลับบ้านชั่วคราว' : (showHealth ? esc(p.careLevel || '') : 'เข้าพัก')}</div>` : (p ? '<div class="small" style="opacity:.8">จองแล้ว</div>' : '');
-            const b = U.h(`<div class="bed st-${bed.status} ${leave ? 'home-leave' : ''}" role="button" tabindex="0" title="${esc(E.calc.bedLabel(bed))}" data-q="${esc(p ? F.personName(p).toLowerCase() : '')}"><b>เตียง ${esc(bed.bedNo)}</b>${sub}${extra}</div>`);
-            b.addEventListener('click', () => BA.open(bed.id));
-            b.addEventListener('keydown', e => { if (e.key === 'Enter') BA.open(bed.id); });
-            bwrap.appendChild(b);
-          });
-          grid.appendChild(card);
+            return { bed, p, leave: !!(p && p.status === 'home_leave') };
+          }) }));
+        floors.push({ bd, fl, rooms });
+      }));
+    const all = floors.flatMap(f => f.rooms.flatMap(r => r.beds));
+    const is = (x, k) => !k || (k === 'leave' ? x.leave : x.bed.status === k);
+    const count = (list, k) => list.filter(x => is(x, k)).length;
+    if (state.bedFilter && !count(all, state.bedFilter)) state.bedFilter = '';
+    // ป้ายสถานะ = คำอธิบายสี + ตัวกรองในที่เดียว (สถานะที่ไม่มีเตียงอยู่จะไม่แสดง ยกเว้น 3 สถานะหลัก)
+    const chips = [['', 'ทั้งหมด'], ['available', 'ว่าง'], ['occupied', 'มีผู้ใช้งาน'], ['reserved', 'จองแล้ว'], ['leave', 'กลับบ้านชั่วคราว'], ['maintenance', 'ปิดปรับปรุง'], ['unavailable', 'ไม่พร้อมใช้งาน']]
+      .map(([k, l]) => [k, l, count(all, k)]).filter(([k, , n]) => n || ['', 'available', 'occupied', 'reserved'].includes(k));
+    const top = U.h(`<div class="bed-tools"><div class="bed-chips" role="group" aria-label="กรองตามสถานะเตียง">${chips.map(([k, l, n]) =>
+      `<button type="button" class="bed-chip ${k || 'all'}" data-k="${k}" aria-pressed="${k === state.bedFilter}" ${n ? '' : 'disabled'}>${k ? '<i></i>' : ''}${l}<b>${n}</b></button>`).join('')}</div>
+      <div class="spacer"></div>
+      ${buildings.length > 1 ? `<select id="bf" aria-label="อาคาร"><option value="">ทุกอาคาร</option>${buildings.map(b => `<option value="${b.id}" ${b.id === state.buildingId ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
+      <label class="bed-search">${E.icon('search')}<input type="search" id="bq" placeholder="ค้นหาชื่อผู้สูงอายุหรือห้อง" aria-label="ค้นหาชื่อผู้สูงอายุหรือห้อง"></label></div>`);
+    el.appendChild(top);
+    const bf = top.querySelector('#bf');
+    if (bf) bf.addEventListener('change', e => { state.buildingId = e.target.value; E.app.route(); });
+    const wrap = U.h('<div class="bed-map"></div>');
+    el.appendChild(wrap);
+    const none = U.empty('ไม่พบเตียงที่ตรงกับตัวกรอง');
+    none.style.display = 'none';
+    el.appendChild(none);
+
+    const LV = { 'ช่วยเหลือตัวเองได้': 'lv1', 'ช่วยเหลือบางส่วน': 'lv2', 'ติดเตียง': 'lv3' };
+    const tile = ({ bed, p, leave }) => {
+      const stText = F.statusText('bedStatus', bed.status), name = p ? F.personName(p) : '';
+      let main = name || stText, sub = '';
+      if (bed.status === 'occupied') sub = leave ? 'กลับบ้านชั่วคราว' : showHealth && p && p.careLevel ? `<i class="${LV[p.careLevel] || ''}"></i>${esc(p.careLevel)}` : 'เข้าพัก';
+      else if (bed.status === 'reserved') sub = p ? 'จองแล้ว' : '';
+      else if (bed.status === 'available') sub = Number(bed.price) ? `${F.int(bed.price)} บาท/เดือน` : 'พร้อมรับผู้สูงอายุ';
+      else sub = esc(bed.statusNote || '');
+      const b = U.h(`<div class="bed st-${bed.status} ${leave ? 'home-leave' : ''}" role="button" tabindex="0" title="${esc(E.calc.bedLabel(bed) + (name ? ' · ' + name : ' · ' + stText))}" aria-label="${esc(`เตียง ${bed.bedNo} ${stText} ${name}`)}" data-q="${esc(name.toLowerCase())}">
+        <span class="no">${esc(bed.bedNo)}</span><span class="tx"><span class="nm">${esc(main)}</span>${sub ? `<span class="sb">${sub}</span>` : ''}</span></div>`);
+      b.addEventListener('click', () => BA.open(bed.id));
+      b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); BA.open(bed.id); } });
+      return b;
+    };
+    const cards = [], blocks = [];
+    floors.forEach(({ bd, fl, rooms }) => {
+      const beds = rooms.flatMap(r => r.beds), used = count(beds, 'occupied'), free = count(beds, 'available');
+      const block = U.h(`<section class="card floor-block"><div class="fl-head"><h3>${esc(bd.name)} · ${esc(fl.name)}</h3><span class="muted">${rooms.length} ห้อง · ${beds.length} เตียง</span><div class="spacer"></div>
+        ${beds.length ? `<span class="fl-use"><span class="bar"><span style="width:${(used / beds.length * 100).toFixed(1)}%"></span></span>ใช้งาน ${used}/${beds.length}</span>${free ? `<span class="free-tag">ว่าง ${free} เตียง</span>` : '<span class="full-tag">ไม่มีเตียงว่าง</span>'}` : ''}</div><div class="rooms-grid"></div></section>`);
+      const grid = block.querySelector('.rooms-grid');
+      if (!rooms.length) grid.appendChild(U.h('<div class="small muted">ยังไม่มีห้องในชั้นนี้</div>'));
+      const mine = rooms.map(({ rm, beds: bs }) => {
+        const n = count(bs, 'available');
+        const card = U.h(`<div class="room-card"><div class="rh"><b>${esc(rm.name)}</b><span class="muted">${esc(rm.type)}</span>${n ? `<span class="free-tag">ว่าง ${n}</span>` : ''}</div><div class="beds"></div></div>`);
+        const bwrap = card.querySelector('.beds');
+        if (!bs.length) bwrap.appendChild(U.h('<div class="small muted">ยังไม่มีเตียง</div>'));
+        const tiles = bs.map(x => { const t = tile(x); bwrap.appendChild(t); return { t, x }; });
+        grid.appendChild(card);
+        // ห้อง 1–2 เตียงกว้าง 1 ช่อง, 3–4 เตียงกว้าง 2 ช่อง → ทุกห้องสูงเท่ากันโดยไม่เหลือที่ว่างในการ์ด
+        const c = { card, bwrap, tiles, q: rm.name.toLowerCase(), units: Math.max(1, Math.min(3, Math.ceil(bs.length / 2))), show: true };
+        cards.push(c);
+        return c;
+      });
+      wrap.appendChild(block);
+      blocks.push({ block, grid, cards: mine });
+    });
+
+    // เลือกจำนวนคอลัมน์ของแต่ละชั้นให้แถวสุดท้ายเหลือที่ว่างน้อยที่สุด
+    const GAP = 12, MIN = 196;
+    const layout = () => blocks.forEach(({ grid, cards: cs }) => {
+      const w = grid.clientWidth, vis = cs.filter(c => c.show);
+      if (!w || !vis.length) return;
+      const max = Math.max(1, Math.floor((w + GAP) / (MIN + GAP)));
+      let cols = max, best = Infinity;
+      for (let n = max; n >= Math.max(1, Math.ceil(max * 0.6)); n--) {
+        const units = vis.reduce((s, c) => s + Math.min(c.units, n), 0), waste = (n - units % n) % n;
+        if (waste < best) { best = waste; cols = n; }
+      }
+      grid.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+      vis.forEach(c => { const u = Math.min(c.units, cols); c.card.style.gridColumn = `span ${u}`; c.bwrap.style.gridTemplateColumns = `repeat(${u},minmax(0,1fr))`; });
+    });
+    const apply = () => {
+      const q = top.querySelector('#bq').value.trim().toLowerCase(), k = state.bedFilter;
+      cards.forEach(c => {
+        const roomHit = !q || c.q.includes(q);
+        let any = false;
+        c.tiles.forEach(({ t, x }) => {
+          const nameHit = !!q && t.dataset.q.includes(q), ok = is(x, k) && (roomHit || nameHit);
+          any = any || ok;
+          t.classList.toggle('dim', !ok);
+          t.classList.toggle('hit', nameHit && ok);
         });
-        wrap.appendChild(block);
+        c.show = any || (!k && roomHit);
+        c.card.style.display = c.show ? '' : 'none';
       });
-    });
-    top.querySelector('#bq').addEventListener('input', e => {
-      const q = e.target.value.trim().toLowerCase();
-      wrap.querySelectorAll('.room-card').forEach(c => {
-        const hit = !q || c.dataset.q.includes(q) || Array.from(c.querySelectorAll('.bed')).some(b => b.dataset.q.includes(q));
-        c.style.display = hit ? '' : 'none';
-        c.querySelectorAll('.bed').forEach(b => { b.style.outline = q && b.dataset.q.includes(q) ? '3px solid #f97316' : ''; });
-      });
-    });
+      blocks.forEach(b => { b.block.style.display = b.cards.some(c => c.show) || (!q && !k) ? '' : 'none'; });
+      none.style.display = (q || k) && !cards.some(c => c.show) ? '' : 'none';
+      layout();
+    };
+    top.querySelectorAll('.bed-chip').forEach(btn => btn.addEventListener('click', () => {
+      state.bedFilter = state.bedFilter === btn.dataset.k ? '' : btn.dataset.k;
+      top.querySelectorAll('.bed-chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === state.bedFilter)));
+      apply();
+    }));
+    top.querySelector('#bq').addEventListener('input', apply);
+    apply();
+    if (window.ResizeObserver) { let lw = 0; new ResizeObserver(() => { const w = wrap.clientWidth; if (w && w !== lw) { lw = w; layout(); } }).observe(wrap); }
+    else requestAnimationFrame(layout);
   }
 
   const nextBedNo = roomId => {
