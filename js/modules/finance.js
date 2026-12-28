@@ -69,9 +69,8 @@
         <tr class="total"><td>กำไร (ขาดทุน) สุทธิ</td><td class="num">${money(P.profit)}</td><td class="num">${money(prev.profit)}</td></tr>
         <tr class="sub"><td>ต้นทุนคงที่ / ผันแปร</td><td class="num">${F().money(P.fixed)} / ${F().money(P.variable)}</td><td class="num">${F().money(prev.fixed)} / ${F().money(prev.variable)}</td></tr>
       </tbody></table></div><p class="small muted">เกณฑ์คงค้าง: รายรับนับตามวันที่ออกใบแจ้งหนี้ (ไม่รวมที่ยกเลิก) · ค่าใช้จ่ายนับเฉพาะที่อนุมัติแล้ว · เงินมัดจำไม่นับเป็นรายรับ</p></div>
-      <div class="card card-pad"><h3>สัดส่วนค่าใช้จ่ายแยกหมวด</h3><div class="chart-box" style="height:300px"><canvas class="c-cat"></canvas></div></div></div>`);
+      <div class="card card-pad"><h3>สัดส่วนค่าใช้จ่ายแยกหมวด</h3>${U().hbars(cats.map(c => [c, P.byCat[c] || 0]), v => F().money(v))}</div></div>`);
     el.appendChild(stmt);
-    chart(stmt.querySelector('.c-cat'), { type: 'doughnut', data: { labels: cats, datasets: [{ data: cats.map(c => P.byCat[c]), backgroundColor: COLORS }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 12 } } } } });
 
     // สายธุรกิจ
     const L = P.lines, alloc = S().settings().centralAllocation === 'revenue';

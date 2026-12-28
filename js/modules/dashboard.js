@@ -33,7 +33,7 @@
 
   function chart(canvas, cfg) {
     if (!window.Chart) { canvas.parentElement.innerHTML = '<div class="empty small">ไม่สามารถโหลด Chart.js (ต้องต่ออินเทอร์เน็ต หรือวางไฟล์ไว้ที่ lib/chart.umd.min.js)</div>'; return; }
-    Chart.defaults.font.family = "'Sarabun', system-ui, sans-serif"; Chart.defaults.color = '#64748b'; Chart.defaults.borderColor = '#eef1f3';
+    E.ui.chartTheme();
     Chart.defaults.plugins.legend.labels.usePointStyle = true; Chart.defaults.plugins.legend.labels.boxWidth = 8; Chart.defaults.elements.bar.borderRadius = 4;
     charts.push(new Chart(canvas, cfg));
   }
@@ -61,8 +61,8 @@
       </div>
       <div class="hero-kpis" id="hero"></div>
       <div class="dash-row">
-        <div class="card">${showMoney
-          ? '<div class="card-head"><h3>รายรับและรายจ่าย 12 เดือน</h3>' + (st.to.slice(0, 7) >= F.today().slice(0, 7) ? '<span class="small muted">เดือนปัจจุบันยังไม่ปิดยอด</span>' : '') + '<a class="small" href="#/finance">การเงินและต้นทุน ›</a></div><div class="chart-box" style="height:290px"><canvas id="c-fin"></canvas></div>'
+        <div class="card fill">${showMoney
+          ? '<div class="card-head"><h3 id="fin-title">รายรับและรายจ่าย 12 เดือน</h3>' + (st.to.slice(0, 7) >= F.today().slice(0, 7) ? '<span class="small muted">เดือนปัจจุบันยังไม่ปิดยอด</span>' : '') + '<a class="small" href="#/finance">การเงินและต้นทุน ›</a></div><div class="chart-box" style="height:290px"><canvas id="c-fin"></canvas></div>'
           : '<div class="card-head"><h3>อัตราการใช้เตียงแต่ละสาขา</h3></div><div class="chart-box" style="height:290px"><canvas id="c-occ"></canvas></div>'}</div>
         <div class="card"><div class="card-head"><h3>ต้องจัดการวันนี้</h3><span class="badge tone-muted" id="todo-n"></span></div><div class="todo-list" id="todo"></div></div>
       </div>
@@ -76,7 +76,7 @@
         <div class="card"><div class="card-head"><h3>สถานะเตียง</h3></div><div class="chart-box"><canvas id="c-beds"></canvas></div></div>
         <div class="card"><div class="card-head"><h3>ผู้สูงอายุแต่ละสาขา</h3></div><div class="chart-box"><canvas id="c-pat"></canvas></div></div>
         <div class="card"><div class="card-head"><h3>พนักงานแต่ละสาขา (ตามตำแหน่ง)</h3></div><div class="chart-box"><canvas id="c-staff"></canvas></div></div>
-        ${showMoney ? `<div class="card"><div class="card-head"><h3>สัดส่วนค่าใช้จ่ายแต่ละประเภท (ช่วงที่เลือก)</h3></div><div class="chart-box"><canvas id="c-cat"></canvas></div></div>
+        ${showMoney ? `<div class="card"><div class="card-head"><h3>สัดส่วนค่าใช้จ่ายแต่ละประเภท (ช่วงที่เลือก)</h3></div><div id="c-cat"></div></div>
         ${ids ? '' : '<div class="card" style="grid-column:1/-1"><div class="card-head"><h3>กำไรขาดทุนแต่ละสาขา (ช่วงที่เลือก · ก่อนปันส่วนค่าใช้จ่ายส่วนกลาง)</h3></div><div class="chart-box"><canvas id="c-bpl"></canvas></div></div>'}` : ''}
       </div>
       <details class="more-kpis"><summary>${icon('chevronRight')}ตัวเลขทั้งหมด <span class="badge tone-muted" id="kpi-n"></span></summary><div class="grid grid-kpi" id="kpis"></div></details>`;
@@ -133,13 +133,13 @@
       const cmp = `<span class="small muted">เทียบ ${F.date(pr.from)}–${F.date(pr.to)}</span>`;
       H.push(hero('รายรับรวม', F.money(fin.revenue), 'cash', 'green', `<div class="hint">${delta(fin.revenue, pv.revenue, true)}${cmp}</div>${spark(ser12.slice(-6).map(x => x.revenue), TEAL)}`));
       H.push(hero('กำไร / ขาดทุน', `<span class="${fin.profit < 0 ? 'neg' : ''}">${F.money(fin.profit)}</span>`, 'up', fin.profit < 0 ? 'red' : 'green', `<div class="hint">${delta(fin.profit, pv.profit, true)}${fin.margin == null ? 'บาท' : 'อัตรากำไร ' + F.pct(fin.margin)}${openMonth}</div>${spark(ser12.slice(-6).map(x => x.profit), TEAL_D)}`));
-      H.push(hero('ยอดค้างชำระ', F.money(ag.total), 'alert', ag.overdue ? 'red' : 'slate', `<div class="hint">${ag.count} ใบ · เกินกำหนด <b style="color:${ag.overdue ? '#b91c1c' : 'inherit'}">${F.money(ag.overdue)}</b> บาท</div>${ag.total ? `<div class="occ-meter"><i style="width:${ag.overdue / ag.total * 100}%;background:#f87171"></i><i style="width:${(ag.total - ag.overdue) / ag.total * 100}%;background:#fde68a"></i></div>` : ''}`));
+      H.push(hero('ยอดค้างชำระ', F.money(ag.total), 'alert', ag.overdue ? 'red' : 'slate', `<div class="hint">${ag.count} ใบ · เกินกำหนด <b style="color:${ag.overdue ? 'var(--danger)' : 'inherit'}">${F.money(ag.overdue)}</b> บาท</div>${ag.total ? `<div class="occ-meter"><i style="width:${ag.overdue / ag.total * 100}%;background:#f87171"></i><i style="width:${(ag.total - ag.overdue) / ag.total * 100}%;background:#fde68a"></i></div>` : ''}`));
       dropLabels = dropLabels.concat(['รายรับรวม', 'กำไร / ขาดทุน', 'ยอดค้างชำระ']);
     } else {
       const overdue = doses.filter(d => d.status === 'overdue').length;
       H.push(hero('เข้าพักปัจจุบัน', F.int(ps.current), 'users', 'violet', `<div class="hint">กลับบ้านชั่วคราว ${ps.home_leave} · รอเข้าพัก ${ps.waiting} คน</div>`));
       H.push(hero('ผู้สูงอายุต่อผู้ดูแล 1 คน', ratio ? F.int(ratio * 10) / 10 + '' : '–', 'badge', 'blue', `<div class="hint">สายดูแล ${ss.carers} คน (พยาบาล/ผู้ช่วย/ผู้ดูแล)</div>`));
-      H.push(hero('รอบให้ยาวันนี้', `${F.int(doses.filter(d => d.admin).length)} / ${F.int(doses.length)}`, 'pill', overdue ? 'red' : 'rose', `<div class="hint">เลยเวลายังไม่บันทึก <b style="color:${overdue ? '#b91c1c' : 'inherit'}">${overdue}</b> รอบ</div>`));
+      H.push(hero('รอบให้ยาวันนี้', `${F.int(doses.filter(d => d.admin).length)} / ${F.int(doses.length)}`, 'pill', overdue ? 'red' : 'rose', `<div class="hint">เลยเวลายังไม่บันทึก <b style="color:${overdue ? 'var(--danger)' : 'inherit'}">${overdue}</b> รอบ</div>`));
       dropLabels = dropLabels.concat(['เข้าพักปัจจุบัน', 'ผู้สูงอายุต่อผู้ดูแล 1 คน', 'รอบให้ยาวันนี้']);
     }
     el.querySelector('#hero').innerHTML = H.join('');
@@ -163,7 +163,7 @@
       [ps.waiting, 'ผู้สูงอายุรอเข้าพัก', `ว่าง ${bs.available} เตียง`, 'users', 'violet', '#/patients', 'patients']
     ].filter(t => t[0] > 0 && A.can(t[6], 'view'));
     el.querySelector('#todo-n').textContent = T.length + ' เรื่อง';
-    el.querySelector('#todo').innerHTML = T.length ? T.map(t => `<a class="todo" href="${t[5]}"><span class="tic ic-${t[4]}">${icon(t[3])}</span><span class="tt"><b>${esc(t[1])}</b><span>${esc(t[2])}</span></span><span class="tn" style="color:${t[4] === 'red' ? '#b91c1c' : 'inherit'}">${F.int(t[0])}</span>${icon('chevronRight', 'chev')}</a>`).join('')
+    el.querySelector('#todo').innerHTML = T.length ? T.map(t => `<a class="todo" href="${t[5]}"><span class="tic ic-${t[4]}">${icon(t[3])}</span><span class="tt"><b>${esc(t[1])}</b><span>${esc(t[2])}</span></span><span class="tn" style="color:${t[4] === 'red' ? 'var(--danger)' : 'inherit'}">${F.int(t[0])}</span>${icon('chevronRight', 'chev')}</a>`).join('')
       : `<div class="todo-ok">${icon('checkCircle')}<b>ไม่มีเรื่องค้างวันนี้</b><span class="small">ทุกอย่างเรียบร้อยตามข้อมูลในระบบ</span></div>`;
 
     const al = C.alerts(ids);
@@ -206,14 +206,17 @@
     });
 
     if (fin) {
-      const months = months12, ser = ser12;
+      // เริ่มจากเดือนแรกที่มีข้อมูล (สาขาเพิ่งเริ่มใช้ระบบจะได้ไม่เห็นเดือนว่าง) อย่างน้อย 3 เดือน
+      const first = ser12.findIndex(x => x.revenue || x.expense), from = first < 0 ? 0 : Math.min(first, 9);
+      const months = months12.slice(from), ser = ser12.slice(from);
+      el.querySelector('#fin-title').textContent = `รายรับและรายจ่าย ${months.length} เดือนล่าสุด`;
       chart(el.querySelector('#c-fin'), { data: { labels: months.map(C.ymShort), datasets: [
         { type: 'bar', label: 'รายรับ', data: ser.map(x => x.revenue), backgroundColor: TEAL, maxBarThickness: 18, order: 2 },
         { type: 'bar', label: 'รายจ่าย', data: ser.map(x => x.expense), backgroundColor: GRAY, maxBarThickness: 18, order: 2 },
         { type: 'line', label: 'กำไร', data: ser.map(x => x.profit), borderColor: TEAL_D, backgroundColor: TEAL_D, tension: .35, pointRadius: 2, borderWidth: 2, order: 1 }] },
         options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'top', align: 'end' } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + ' ล.' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + 'k' : v } } } } });
       const cats = C.expenseCatNames();
-      chart(el.querySelector('#c-cat'), { type: 'doughnut', data: { labels: cats, datasets: [{ data: cats.map(c => fin.byCat[c]), backgroundColor: COLORS }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 12 } } } } });
+      el.querySelector('#c-cat').innerHTML = U.hbars(cats.map(c => [c, fin.byCat[c] || 0]), v => F.money(v));
       const cb = el.querySelector('#c-bpl');
       if (cb) {
         const bp = branches.map(b => C.pnl([b.id], st.from, st.to));

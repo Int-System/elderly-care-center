@@ -9,17 +9,27 @@
   U.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
   /* ---------- Toast ---------- */
-  U.toast = (msg, type = 'success', ms = 3200) => {
+  U.toast = (msg, type = 'success', ms = 3200, action) => {   // action = { label, onClick } เช่น ปุ่มเลิกทำ
     const root = document.getElementById('toast-root');
     if (!root) return alert(msg);
     const el = U.h(`<div class="toast ${type}" role="status">${esc(msg)}</div>`);
+    if (action) {
+      const b = U.h(`<button type="button" class="act">${esc(action.label)}</button>`);
+      b.addEventListener('click', () => { el.remove(); action.onClick(); });
+      el.appendChild(b);
+    }
     root.appendChild(el);
     setTimeout(() => el.remove(), ms);
   };
+  /* แจ้งว่าบันทึกแล้ว พร้อมปุ่มเลิกทำ — undo() ทำงานผ่าน service ที่ตรวจสิทธิ์และเวลาเอง */
+  U.toastUndo = (msg, undo, type = 'success') => U.toast(msg, type, 8000, { label: 'เลิกทำ', onClick: () => {
+    try { undo(); U.toast('เลิกทำแล้ว', 'info'); } catch (e) { U.toast(e.message, 'error', 5000); }
+    E.app.route();
+  } });
 
   /* ---------- Modal ---------- */
   U.openModals = 0;
-  U.modal = ({ title, body, footer, size, onClose }) => {
+  U.modal = ({ title, body, footer, size, onClose, canClose }) => {   // canClose() → false = ยังไม่ปิด (ใช้เตือนฟอร์มค้าง)
     const back = U.h(`<div class="modal-back"><div class="modal ${size || ''}" role="dialog" aria-modal="true">
       <div class="modal-head"><h3>${esc(title || '')}</h3><button class="x" aria-label="ปิด">×</button></div>
       <div class="modal-body"></div><div class="modal-foot"></div></div></div>`);
@@ -28,6 +38,7 @@
     const foot = back.querySelector('.modal-foot');
     const api = {
       el: back, body: bodyEl,
+      tryClose: () => { if (!canClose || canClose(api) !== false) api.close(); },
       close: () => { if (!back.isConnected) return; back.remove(); U.openModals--; document.removeEventListener('keydown', onKey); if (onClose) onClose(); }
     };
     (footer || [{ label: 'ปิด', onClick: () => api.close() }]).forEach(b => {
@@ -36,9 +47,9 @@
       foot.appendChild(btn);
     });
     if (!foot.children.length) foot.remove();
-    back.querySelector('.x').addEventListener('click', () => api.close());
-    back.addEventListener('mousedown', e => { if (e.target === back) api.close(); });
-    function onKey(e) { if (e.key === 'Escape') api.close(); }
+    back.querySelector('.x').addEventListener('click', () => api.tryClose());
+    back.addEventListener('mousedown', e => { if (e.target === back) api.tryClose(); });
+    function onKey(e) { if (e.key === 'Escape' && !back.nextElementSibling) api.tryClose(); }   // Esc ปิดเฉพาะหน้าต่างบนสุด
     document.addEventListener('keydown', onKey);
     document.getElementById('modal-root').appendChild(back);
     U.openModals++;
@@ -53,7 +64,7 @@
       title: opts.title || 'ยืนยันการทำรายการ', size: 'sm',
       body: `<p style="margin:0;white-space:pre-line">${esc(message)}</p>`,
       footer: [
-        { label: 'ยกเลิก', onClick: a => a.close() },
+        { label: opts.cancelLabel || 'ยกเลิก', onClick: a => a.close() },
         { label: opts.okLabel || 'ยืนยัน', cls: opts.danger ? 'solid-danger' : 'primary', onClick: a => { done = true; a.close(); resolve(true); } }
       ],
       onClose: () => { if (!done) resolve(false); }
@@ -137,21 +148,36 @@
    * opts: { columns:[{key,label,render(row),sort(row),csv(row),align,cls}], rows: array|fn, searchFn(row)->string,
    *         filters:[{key,label,options:[{value,label}],test(row,v)}], pageSize, exportName, onRowClick,
    *         actions(row)->[{label,cls,onClick}], emptyText, emptyAction:{label,onClick}, toolbar: element|html, footer(rows)->html } */
+  /* จำคำค้น ตัวกรอง การเรียง และหน้าของแต่ละตาราง ระหว่างเปิดระบบอยู่ (แยกตามผู้ใช้และหน้า) */
+  const tableMem = new Map();
   U.table = opts => {
-    const st = { q: '', f: {}, sort: opts.defaultSort || null, dir: opts.defaultDir || 'asc', page: 1, size: opts.pageSize || 15 };
+    const memKey = [(E.store.session() || {}).userId, location.hash.split('?')[0], opts.columns.map(c => c.key).join()].join('|');
+    const st = Object.assign({ q: '', f: {}, sort: opts.defaultSort || null, dir: opts.defaultDir || 'asc', page: 1, size: opts.pageSize || 15 }, tableMem.get(memKey));
+    st.f = Object.assign({}, st.f);
     const el = U.h('<div class="card"><div class="tbl-toolbar"></div><div class="tbl-wrap"></div><div class="pager"></div></div>');
     const bar = el.querySelector('.tbl-toolbar'), wrap = el.querySelector('.tbl-wrap'), pager = el.querySelector('.pager');
     if (opts.searchFn !== false) {
       const s = U.h(`<input type="search" placeholder="${esc(opts.searchPlaceholder || 'ค้นหา…')}" aria-label="ค้นหา">`);
+      s.value = st.q;
       s.addEventListener('input', () => { st.q = s.value.trim().toLowerCase(); st.page = 1; render(); });
       bar.appendChild(s);
     }
     (opts.filters || []).forEach(f => {
       const sel = U.h(`<select aria-label="${esc(f.label)}"><option value="">${esc(f.label)}: ทั้งหมด</option>${(typeof f.options === 'function' ? f.options() : f.options).map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>`);
       if (f.value != null) { sel.value = f.value; st.f[f.key] = f.value; }
+      else if (st.f[f.key]) { sel.value = st.f[f.key]; if (sel.value !== st.f[f.key]) { sel.value = ''; st.f[f.key] = ''; } }
       sel.addEventListener('change', () => { st.f[f.key] = sel.value; st.page = 1; render(); });
       bar.appendChild(sel);
     });
+    const sortable = opts.columns.filter(c => c.sortable !== false && c.label);
+    const clear = U.h('<button type="button" class="btn sm ghost tbl-clear" hidden>ล้างตัวกรอง</button>');
+    clear.addEventListener('click', () => { st.q = ''; st.f = {}; st.page = 1; bar.querySelectorAll('input[type=search]').forEach(x => { x.value = ''; }); bar.querySelectorAll('select:not(.tbl-sort)').forEach(x => { x.value = ''; }); render(); });
+    if (opts.searchFn !== false || (opts.filters || []).length) {
+      const so = U.h(`<select class="tbl-sort" aria-label="เรียงตาม">${sortable.map(c => `<option value="${esc(c.key)}">เรียงตาม ${esc(c.label)}</option>`).join('')}</select>`);   // เห็นเฉพาะมือถือ (หัวตารางถูกซ่อน)
+      if (st.sort) so.value = st.sort;
+      so.addEventListener('change', () => { st.sort = so.value; st.dir = 'asc'; st.page = 1; render(); });
+      bar.append(so, clear);
+    }
     bar.appendChild(U.h('<div class="spacer"></div>'));
     if (opts.toolbar) bar.appendChild(typeof opts.toolbar === 'string' ? U.h(opts.toolbar) : opts.toolbar);
     if (opts.exportName) {
@@ -191,6 +217,8 @@
       return rows;
     }
     function render() {
+      tableMem.set(memKey, { q: st.q, f: Object.assign({}, st.f), sort: st.sort, dir: st.dir, page: st.page, size: st.size });
+      clear.hidden = !st.q && !Object.values(st.f).some(Boolean);
       const rows = filtered();
       const pages = Math.max(1, Math.ceil(rows.length / st.size));
       if (st.page > pages) st.page = pages;
@@ -203,7 +231,8 @@
         return;
       }
       const hasActions = !!opts.actions;
-      const t = U.h('<table class="tbl"><thead><tr></tr></thead><tbody></tbody></table>');
+      const t = U.h('<table class="tbl cardy"><thead><tr></tr></thead><tbody></tbody></table>');
+      const mainKey = (opts.columns.find(c => /^(name|pt|patient|title|staff|item|label|task)$/.test(c.key)) || opts.columns[0]).key;   // หัวการ์ดบนมือถือ
       const htr = t.querySelector('thead tr');
       opts.columns.forEach(c => {
         const th = U.h(`<th class="${c.sortable === false ? '' : 'sortable'} ${c.align === 'right' ? 'num' : ''}">${esc(c.label)}${st.sort === c.key ? (st.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`);
@@ -220,6 +249,8 @@
           if (c.cls) td.className += ' ' + c.cls;
           td.innerHTML = c.render ? c.render(r) : esc(r[c.key] == null ? '–' : r[c.key]);
           if (/^[A-Z]{2,5}-[\d-]+$/.test(td.textContent.trim()) || /^(name|patient|staff|supplier)/.test(c.key) && td.textContent.trim().length < 26) td.classList.add('nowrap');   // รหัสและชื่อไม่ตัดขึ้นบรรทัดใหม่
+          td.dataset.label = c.label || '';
+          if (c.key === mainKey) td.classList.add('c-main'); else if (/^[–-]?$/.test(td.textContent.trim()) && !td.querySelector('img,svg,input,.bar')) td.classList.add('nil');
           tr.appendChild(td);
         });
         if (hasActions) {
@@ -403,9 +434,19 @@
     const body = U.h('<div></div>');
     if (intro) body.appendChild(typeof intro === 'string' ? U.h(`<div>${intro}</div>`) : intro);
     body.appendChild(form);
-    return U.modal({
-      title, size: size || 'lg', body,
-      footer: readOnly ? [{ label: 'ปิด', onClick: m => m.close() }] : [{ label: 'ยกเลิก', onClick: m => m.close() }, {
+    let dirty = false, asking = false;
+    if (!readOnly) ['input', 'change'].forEach(ev => form.addEventListener(ev, () => { dirty = true; back.dataset.dirty = '1'; }));
+    const canClose = m => {
+      if (!dirty) return true;
+      if (!asking) {
+        asking = true;
+        U.confirm('ข้อมูลที่กรอกยังไม่ได้บันทึก ถ้าปิดตอนนี้ข้อมูลจะหาย', { title: 'ปิดโดยไม่บันทึก?', okLabel: 'ทิ้งข้อมูล', cancelLabel: 'กรอกต่อ', danger: true }).then(ok => { asking = false; if (ok) m.close(); });
+      }
+      return false;
+    };
+    const api = U.modal({
+      title, size: size || 'lg', body, canClose,
+      footer: readOnly ? [{ label: 'ปิด', onClick: m => m.close() }] : [{ label: 'ยกเลิก', onClick: m => m.tryClose() }, {
         label: saveLabel || 'บันทึก', cls: 'primary', onClick: (m, btn) => {
           const v = U.readForm(form);
           const errs = Object.assign(U.validate(fl(v), v), validate ? (validate(v) || {}) : {});
@@ -421,7 +462,10 @@
         }
       }]
     });
+    const back = api.el;
+    return api;
   };
+  window.addEventListener('beforeunload', e => { if (document.querySelector('.modal-back[data-dirty]')) { e.preventDefault(); e.returnValue = ''; } });
   /* ตัวเลือกสาขาเดียว (สำหรับหน้าที่ต้องดูทีละสาขา เช่น ตารางเวร) — จำค่าที่เลือกไว้ในหน่วยความจำ */
   let pickedBranch = null;
   U.branchOne = () => {
@@ -440,12 +484,27 @@
     sel.addEventListener('change', () => { pickedBranch = sel.value; onChange(sel.value); });
     return sel;
   };
+  /* สีตัวอักษร/เส้นกริดของกราฟตามธีมที่ใช้อยู่ */
+  U.chartTheme = () => {
+    if (!window.Chart) return;
+    const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+    Chart.defaults.font.family = "'Sarabun', system-ui, sans-serif";
+    Chart.defaults.font.size = 12 * (parseFloat(v('--fs')) || 1);
+    Chart.defaults.color = v('--muted'); Chart.defaults.borderColor = v('--border');
+    Chart.defaults.elements.arc.borderColor = v('--surface');
+  };
+  /* แถบแนวนอนเรียงมากไปน้อย — ใช้แทนวงกลมเมื่อมีหลายหมวด items: [[ชื่อ, ค่า]] */
+  U.hbars = (items, fmt) => {
+    const l = items.filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), sum = l.reduce((s, x) => s + x[1], 0);
+    if (!l.length) return '<div class="empty small">ไม่มีรายการในช่วงที่เลือก</div>';
+    return `<div class="hbars">${l.map(([n, v]) => { const p = v / sum * 100, t = p < 0.1 ? '<0.1%' : p.toFixed(1) + '%'; return `<div class="hbar" title="${esc(n)}: ${esc(fmt(v))} (${esc(t)})"><span>${esc(n)}</span><span class="v">${esc(fmt(v))}<small>${esc(t)}</small></span><span class="t"><i style="width:${(v / l[0][1] * 100).toFixed(2)}%"></i></span></div>`; }).join('')}</div>`;
+  };
   /* สร้างกราฟ Chart.js — รอจน canvas อยู่ในหน้าแล้ว (แท็บถูก render ก่อนแนบเข้าหน้า) */
   U.chart = (canvas, cfg, sink) => {
     const go = (n = 0) => {
       if (!canvas.isConnected) { if (n < 20) setTimeout(() => go(n + 1), 30); return; }
       if (!window.Chart) { canvas.parentElement.innerHTML = '<div class="empty small">ไม่สามารถโหลด Chart.js (ต้องต่ออินเทอร์เน็ต หรือวางไฟล์ไว้ที่ lib/chart.umd.min.js)</div>'; return; }
-      Chart.defaults.font.family = "'Sarabun', system-ui, sans-serif";
+      U.chartTheme();
       Object.values(Chart.instances || {}).forEach(x => { if (x.canvas && !x.canvas.isConnected) x.destroy(); });
       const c = new Chart(canvas, cfg);
       if (sink) sink.push(c);

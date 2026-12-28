@@ -31,6 +31,27 @@
   App.register = m => { modules[m.key] = m; };
   App.go = hash => { if (location.hash === hash) App.route(); else location.hash = hash; };
   let current = null;
+  /* หน้าแรก: พนักงานเจองานของกะก่อน · บทบาทอื่นเจอ Dashboard */
+  const home = () => E.auth.role() === 'staff' && modules.today ? 'today' : 'dashboard';
+  const canOpen = key => E.auth.can((modules[key] || {}).perm || key, 'view');
+
+  /* ---------- การแสดงผลของเครื่องนี้: ธีม + ขนาดตัวอักษร ---------- */
+  const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเวร']];   // ตามเวร = มืดเฉพาะช่วงเวรดึก
+  const SIZES = [['md', 'ปกติ'], ['lg', 'ใหญ่'], ['xl', 'ใหญ่มาก']];
+  const isDark = () => { const t = E.store.pref('theme') || 'light'; return t === 'dark' || (t === 'auto' && E.calc.currentShift().shift === 'night'); };
+  App.applyDisplay = rerender => {
+    const h = document.documentElement, th = isDark() ? 'dark' : 'light', fs = E.store.pref('fs') || 'md';
+    const changed = (h.dataset.theme || 'light') !== th || (h.dataset.fs || 'md') !== fs;
+    h.dataset.theme = th; h.dataset.fs = fs;
+    if (E.ui.chartTheme) E.ui.chartTheme();
+    const b = document.querySelector('.theme-btn'); if (b) { b.innerHTML = E.icon(th === 'dark' ? 'sun' : 'moon'); b.title = b.ariaLabel = th === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'; }
+    if (changed && rerender && current && !E.ui.openModals && current.key !== 'facility3d') App.route();   // วาดกราฟใหม่ตามธีม (ฉาก 3D ไม่ต้องสร้างใหม่)
+  };
+  App.setDisplay = (k, v) => { E.store.pref(k, v); App.applyDisplay(true); };
+  setInterval(() => { if (E.store.pref('theme') === 'auto') App.applyDisplay(true); }, 60000);
+  let printing = false;                                     // พิมพ์บนพื้นขาวเสมอ
+  window.addEventListener('beforeprint', () => { printing = document.documentElement.dataset.theme === 'dark'; if (printing) document.documentElement.dataset.theme = 'light'; });
+  window.addEventListener('afterprint', () => { if (printing) { document.documentElement.dataset.theme = 'dark'; printing = false; } });
 
   /* ---------- Login ---------- */
   function renderLogin() {
@@ -75,19 +96,21 @@
           <button type="button" class="hsearch" id="hsearch" aria-label="ค้นหา (Ctrl+K)">${E.icon('search')}<span class="ph">ค้นหาเมนู ผู้สูงอายุ…</span><kbd>Ctrl K</kbd></button>
           <div class="spacer"></div>
           <div class="branch-pick">${E.icon('building')}<select id="branch-filter" aria-label="เลือกสาขา"></select></div>
+          <button type="button" class="theme-btn"></button>
           <button class="bell" id="bell" aria-label="การแจ้งเตือน">${E.icon('bell')}<span class="dot hidden"></span></button>
           <div class="user-chip" id="user-chip">${E.ui.avatar(u)}<div class="uname"><div style="font-weight:600;font-size:14px">${esc(u.displayName)}</div><div class="small muted">${esc(E.fmt.labels.roles[u.role])}</div></div></div>
         </header>
         <main class="view" id="view"></main>
-      </div></div>`;
+      </div><nav class="bottom-nav" aria-label="เมนูลัด"></nav></div>`;
     const nav = app.querySelector('.nav');
     GROUPS.forEach(([gname, keys], gi) => {
       const items = keys.filter(k => MENU.some(m => m[1] === k) && E.auth.can(k, 'view'));
+      if (!gi && u.role !== 'super_admin' && u.role !== 'head_office' && canOpen('today')) items.unshift('today');
       if (!items.length) return;
       const grp = E.ui.h(`<div class="nav-group${collapsed.has(gi) ? ' closed' : ''}" data-g="${gi}"><button type="button" class="nav-gh" aria-expanded="${!collapsed.has(gi)}"><span>${esc(gname)}</span>${E.icon('chevronDown')}</button><div class="nav-items"></div></div>`);
       items.forEach(key => {
-        const [no, , label] = MENU.find(m => m[1] === key), m = modules[key];
-        grp.querySelector('.nav-items').appendChild(E.ui.h(`<a href="#/${key}" data-key="${key}" title="เมนู ${no}">${E.icon(ICON[key])}<span>${esc(label)}</span>${m && m.pending ? `<span class="tag" title="อยู่ระหว่างพัฒนา — Phase ${m.phase}">P${m.phase}</span>` : ''}</a>`));
+        const m = modules[key], [no, , label] = MENU.find(x => x[1] === key) || ['', '', m.title];
+        grp.querySelector('.nav-items').appendChild(E.ui.h(`<a href="#/${key}" data-key="${key}" title="${no ? 'เมนู ' + no : esc(label)}">${E.icon(ICON[key] || 'checkCircle')}<span>${esc(label)}</span>${m && m.pending ? `<span class="tag" title="อยู่ระหว่างพัฒนา — Phase ${m.phase}">P${m.phase}</span>` : ''}</a>`));
       });
       grp.querySelector('.nav-gh').addEventListener('click', ev => {
         ev.stopPropagation();
@@ -97,6 +120,16 @@
       nav.appendChild(grp);
     });
     const shell = app.querySelector('#shell');
+    // เมนูลัดล่างจอ (มือถือ) — 4 เมนูที่ใช้บ่อยตามบทบาท + ปุ่มเมนูทั้งหมด
+    const bn = app.querySelector('.bottom-nav');
+    const quick = (u.role === 'staff' ? [['today', 'งานกะนี้'], ['patients', 'ผู้สูงอายุ'], ['meds', 'ให้ยา'], ['emergency', 'ฉุกเฉิน']]
+      : u.role === 'branch_manager' ? [['dashboard', 'ภาพรวม'], ['today', 'งานกะนี้'], ['patients', 'ผู้สูงอายุ'], ['emergency', 'ฉุกเฉิน']]
+        : [['dashboard', 'ภาพรวม'], ['patients', 'ผู้สูงอายุ'], ['rooms', 'เตียง'], ['documents', 'อนุมัติ']]).filter(x => canOpen(x[0]));
+    quick.forEach(([k, l]) => bn.appendChild(E.ui.h(`<a href="#/${k}" data-key="${k}">${E.icon(ICON[k] || 'checkCircle')}<span>${l}</span></a>`)));
+    const more = E.ui.h(`<button type="button">${E.icon('menu')}<span>เมนู</span></button>`);
+    more.addEventListener('click', () => shell.classList.toggle('nav-open')); bn.appendChild(more);
+    app.querySelector('.theme-btn').addEventListener('click', () => App.setDisplay('theme', isDark() ? 'light' : 'dark'));
+    App.applyDisplay();
     app.querySelector('.burger').addEventListener('click', () => shell.classList.toggle('nav-open'));
     app.querySelector('.backdrop').addEventListener('click', () => shell.classList.remove('nav-open'));
     nav.addEventListener('click', e => { if (e.target.closest('a')) shell.classList.remove('nav-open'); });
@@ -123,6 +156,8 @@
     if (!dot) return;
     const n = E.calc.alerts(E.auth.scopeIds()).filter(a => a.level !== 'info').length;
     dot.textContent = n; dot.classList.toggle('hidden', !n);
+    const t = document.querySelector('.bottom-nav [data-key=today]');
+    if (t) { const c = E.today.lateCount(), o = t.querySelector('.n'); if (o) o.remove(); if (c) t.appendChild(E.ui.h(`<span class="n" aria-label="เลยเวลา ${c} งาน">${c > 99 ? '99+' : c}</span>`)); }
   }
   App.updateBell = updateBell;
   function showAlerts() {
@@ -136,7 +171,14 @@
     const old = chip.querySelector('.user-menu');
     if (old) { old.remove(); return; }
     const me = E.auth.user();
-    const menu = E.ui.h(`<div class="user-menu"><div class="small muted" style="padding:4px 10px">สลับบัญชีทดลอง (ทดสอบสิทธิ์)</div></div>`);
+    const seg = (k, opts, cur) => `<span class="disp-seg" data-k="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</span>`;
+    const menu = E.ui.h(`<div class="user-menu"><div class="small muted" style="padding:4px 10px">การแสดงผลของเครื่องนี้</div>
+      <div class="disp-row"><span>ธีม</span>${seg('theme', THEMES, E.store.pref('theme') || 'light')}</div><div class="disp-row"><span>ตัวอักษร</span>${seg('fs', SIZES, E.store.pref('fs') || 'md')}</div>
+      <div class="sep"></div><div class="small muted" style="padding:4px 10px">สลับบัญชีทดลอง (ทดสอบสิทธิ์)</div></div>`);
+    menu.querySelectorAll('.disp-seg button').forEach(b => b.addEventListener('click', () => {
+      const g = b.parentElement; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      App.setDisplay(g.dataset.k, b.dataset.v);
+    }));
     E.store.all('users').filter(u => u.status !== 'disabled' && u.id !== me.id).forEach(u => {
       const br = E.store.get('branches', u.branchId);
       const b = E.ui.h(`<button type="button">${esc(u.displayName)} <span class="small muted">· ${esc(E.fmt.labels.roles[u.role])}${br ? ' · ' + esc(br.code) : ''}</span></button>`);
@@ -212,17 +254,17 @@
     const view = document.getElementById('view');
     if (!view) return;
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-    let key = parts[0] || 'dashboard';
-    if (!modules[key]) key = 'dashboard';
-    document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.key === key));
-    const item = MENU.find(m => m[1] === key), grp = GROUPS.find(g => g[1].includes(key));
+    let key = parts[0] || home();
+    if (!modules[key]) key = home();
+    document.querySelectorAll('.nav a,.bottom-nav a').forEach(a => a.classList.toggle('active', a.dataset.key === key));
+    const item = MENU.find(m => m[1] === key) || (modules[key].title ? ['', key, modules[key].title] : null), grp = GROUPS.find(g => g[1].includes(key));
     document.getElementById('page-title').textContent = item ? item[2] : '';
-    const crumb = document.getElementById('page-crumb'); if (crumb) crumb.textContent = grp ? grp[0] : '';
+    const crumb = document.getElementById('page-crumb'); if (crumb) crumb.textContent = grp ? grp[0] : modules[key].group || '';
     document.querySelectorAll('.nav-group').forEach(g => { if (g.querySelector('a.active') && g.classList.contains('closed')) { g.classList.remove('closed'); collapsed.delete(+g.dataset.g); } });
     document.title = (item ? item[2] + ' · ' : '') + 'ECEMS';
     current = { key, params: parts.slice(1) };
     view.innerHTML = '';
-    if (!E.auth.can(key, 'view')) {
+    if (!canOpen(key)) {
       view.appendChild(E.ui.h(`<div class="card card-pad"><h2>ไม่มีสิทธิ์เข้าถึง</h2><p class="muted">บทบาท "${esc(E.fmt.labels.roles[E.auth.role()])}" ไม่มีสิทธิ์ใช้งานเมนูนี้</p><a class="btn" href="#/dashboard">กลับหน้า Dashboard</a></div>`));
       return;
     }
@@ -240,6 +282,7 @@
   /* อัปเดตหน้าจออัตโนมัติเมื่อข้อมูลเปลี่ยนจากแท็บอื่น */
   let pending = null;
   E.store.on((c, remote) => {
+    if (c === 'ui') { if (remote) App.applyDisplay(true); return; }
     if (c === 'audit_log' && !remote) return;
     if (!remote) { if (c !== 'audit_log') setTimeout(updateBell, 0); return; }
     if (pending) clearTimeout(pending);
@@ -262,6 +305,7 @@
       if (up.length) setTimeout(() => E.ui.toast('อัปเกรดข้อมูลแล้ว: เพิ่มข้อมูลตัวอย่าง' + up.join(' และ '), 'info', 6000), 300);
     }
     if (!E.store.quotaChars()) E.store.probeQuota();
+    App.applyDisplay();
     if (!E.auth.user()) return renderLogin();
     renderShell();
     App.route();

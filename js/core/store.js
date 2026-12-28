@@ -319,6 +319,16 @@
   S.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
   S.hasData = () => localStorage.getItem(key('settings')) !== null && localStorage.getItem(key('branches')) !== null;
 
+  /* ---------- การแสดงผลของเครื่องนี้ (ธีม ขนาดตัวอักษร รายงานที่ปักหมุด) — ไม่ใช่ข้อมูลธุรกิจ จึงไม่ลง Audit และไม่อยู่ใน Backup ---------- */
+  S.pref = (k, v) => {
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem(key('ui')) || '{}') || {}; } catch (e) { p = {}; }
+    if (v === undefined) return p[k];
+    p[k] = v;
+    try { localStorage.setItem(key('ui'), JSON.stringify(p)); } catch (e) { /* พื้นที่เต็ม — ใช้ค่าเดิมต่อ */ }
+    return v;
+  };
+
   /* ---------- Session (ผู้ใช้ปัจจุบัน) ---------- */
   S.session = () => { try { return JSON.parse(localStorage.getItem(key('session')) || 'null'); } catch (e) { return null; } };
   S.setSession = s => { if (s) localStorage.setItem(key('session'), JSON.stringify(s)); else localStorage.removeItem(key('session')); };

@@ -404,16 +404,27 @@
     S().audit('export', 'reports', null, `Export CSV รายงาน${rep.title} (${ctx.scopeLabel} ${ctx.from}–${ctx.to})`);
   }
 
+  const REP_ICON = { overview: 'dashboard', branchperf: 'building', pnl: 'up', revexp: 'cash', costpp: 'coin', compare: 'chart', budget: 'target', lines: 'pie', patients: 'users', beds: 'bed', staff: 'badge', schedule: 'calendar', care: 'pulse', meds: 'pill', equipment: 'stethoscope', inventory: 'package', purchasing: 'cart', emergency: 'ambulance', quality: 'award', homecare: 'homeHeart', contracts: 'fileCheck' };
   function catalog(el) {
     el.appendChild(U().h(`<div class="page-head"><div><h2>ศูนย์รายงาน</h2><div class="sub">เลือกรายงาน → กรองสาขาและช่วงวันที่ → Export CSV หรือพิมพ์/PDF · แสดงเฉพาะรายงานที่บทบาทของคุณมีสิทธิ์</div></div></div>`));
+    // รายงานที่ปักหมุดไว้ (จำในเครื่องนี้ แยกตามผู้ใช้)
+    const pinKey = 'pins_' + (A().user() || {}).id, pins = () => S().pref(pinKey) || [];
+    const card = r => {
+      const on = pins().includes(r.key);
+      const c = U().h(`<a class="card card-pad report-card" href="#/reports/${r.key}" style="color:inherit;text-decoration:none"><span class="ri">${E.icon(REP_ICON[r.key] || 'chart')}</span><b>${esc(r.title)}</b><div class="small muted">${esc(r.desc)}</div>${r.healthDetail ? `<div class="small">${health() ? F().badge('มีข้อมูลสุขภาพ — การเปิดดูถูกบันทึก', 'warn') : F().badge('แสดงเฉพาะสรุป (ไม่มีสิทธิ์ข้อมูลสุขภาพ)', 'muted')}</div>` : ''}<button type="button" class="pinb" aria-pressed="${on}" title="${on ? 'เลิกปักหมุด' : 'ปักหมุดไว้บนสุด'}" aria-label="${on ? 'เลิกปักหมุด' : 'ปักหมุด'} ${esc(r.title)}">${E.icon('star')}</button></a>`);
+      c.querySelector('.pinb').addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); S().pref(pinKey, on ? pins().filter(k => k !== r.key) : pins().concat(r.key)); E.app.route(); });
+      return c;
+    };
+    const pinned = pins().map(k => ALL.find(r => r.key === k)).filter(r => r && r.perm());
+    if (pinned.length) {
+      const box = U().h(`<div style="margin-bottom:18px"><h3>ปักหมุดไว้ <span class="badge tone-muted">${pinned.length} รายงาน</span></h3><div class="grid report-grid"></div></div>`);
+      pinned.forEach(r => box.querySelector('.report-grid').appendChild(card(r))); el.appendChild(box);
+    }
     GROUPS.forEach(([g, label, list]) => {
       const ok = list.filter(r => r.perm());
       if (!ok.length) return;
       const box = U().h(`<div style="margin-bottom:18px"><h3>${esc(label)} <span class="badge tone-muted">${ok.length} รายงาน</span></h3><div class="grid report-grid"></div></div>`);
-      ok.forEach(r => {
-        const c = U().h(`<a class="card card-pad report-card" href="#/reports/${r.key}" style="color:inherit;text-decoration:none"><b>${esc(r.title)}</b><div class="small muted" style="margin-top:4px">${esc(r.desc)}</div>${r.healthDetail ? `<div class="small" style="margin-top:6px">${health() ? F().badge('มีข้อมูลสุขภาพ — การเปิดดูถูกบันทึก', 'warn') : F().badge('แสดงเฉพาะสรุป (ไม่มีสิทธิ์ข้อมูลสุขภาพ)', 'muted')}</div>` : ''}</a>`);
-        box.querySelector('.report-grid').appendChild(c);
-      });
+      ok.forEach(r => box.querySelector('.report-grid').appendChild(card(r)));
       el.appendChild(box);
     });
     const hidden = ALL.filter(r => !r.perm()).length;

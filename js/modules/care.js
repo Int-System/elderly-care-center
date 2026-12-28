@@ -140,12 +140,28 @@
 
   /* ---------- ตารางการดูแลประจำวัน ---------- */
   let dayState = { date: null, mine: null };
+  const rank = (t, date) => t.status === 'done' ? '3' : t.status === 'overdue' ? '0' : date === E.fmt.today() && E.fmt.toMin(t.time) - E.fmt.toMin(E.fmt.nowTime()) <= 60 ? '1' : '2';
+  /* บันทึกงานตามแผน: กดครั้งเดียว (เวลาปัจจุบัน) หรือเปิดฟอร์มใส่หมายเหตุ — ใช้ร่วมกับหน้างานกะนี้ */
+  function quickDone(t, date, extra) {
+    try {
+      const F = E.fmt, r = E.svc.completeTask(Object.assign({ planId: t.plan.id, date, time: t.time, doneTime: date === F.today() ? F.nowTime() : t.time }, extra));
+      E.ui.toastUndo(`บันทึกแล้ว: ${t.plan.task} — ${F.personName(t.patient)}`, () => E.svc.undoTask(r.id));
+      E.app.route();
+      return true;
+    } catch (e) { E.ui.toast(e.message, 'error', 5000); return false; }
+  }
+  function taskForm(t, date) {
+    const F = E.fmt;
+    E.ui.formModal({ title: `${t.plan.task} — ${F.personName(t.patient)}`, size: 'md', values: { time: date === F.today() ? F.nowTime() : t.time, detail: '' },
+      fields: [{ key: 'time', label: 'เวลาที่ทำ', type: 'time', required: true }, { key: 'detail', label: 'หมายเหตุ/สิ่งที่พบ', type: 'textarea' }],
+      onSave: v => quickDone(t, date, { doneTime: v.time, detail: v.detail }) });
+  }
   function todayTab(el) {
     const S = E.store, F = E.fmt, C = E.calc, U = E.ui, A = E.auth;
     const edit = A.can('care', 'edit');
     const date = dayState.date || F.today();
     const cs = C.currentShift();
-    const mine = A.role() === 'staff' && meStaff() ? (dayState.mine == null ? true : dayState.mine) : false;
+    const mine = A.role() === 'staff' && meStaff() ? (dayState.mine == null ? !!C.myPatientIds(cs.date, cs.shift).length : dayState.mine) : false;
     const myIds = mine ? C.myPatientIds(cs.date, cs.shift) : null;
     const tasks = C.careTasks(date, A.scopeIds(), myIds);
     const done = tasks.filter(t => t.status === 'done').length, over = tasks.filter(t => t.status === 'overdue').length;
@@ -161,16 +177,12 @@
         { key: 'pt', label: 'ผู้สูงอายุ', render: t => `<a href="#/patients/${t.patient.id}">${esc(F.personName(t.patient))}</a><div class="small muted">${esc(bedOf(t.patient))}</div>`, sort: t => F.personName(t.patient), csv: t => F.personName(t.patient) },
         { key: 'task', label: 'งานดูแล', render: t => esc(t.plan.task), csv: t => t.plan.task },
         { key: 'carer', label: 'ผู้ดูแลกะนี้', render: t => { const s = date === cs.date ? C.caregiverNow(t.patient.id) : null; return s ? esc(F.personName(s)) : '–'; }, csv: false },
-        { key: 'status', label: 'สถานะ', render: t => t.status === 'done' ? F.badge('✓ ทำแล้ว ' + (t.record.at || '').slice(11, 16), 'success') + `<div class="small muted">${esc(who(t.record))}</div>` : t.status === 'overdue' ? F.badge('เลยเวลา', 'danger') : F.badge('รอดำเนินการ', 'info'), sort: t => ({ overdue: 0, pending: 1, done: 2 })[t.status], csv: t => t.status }
+        { key: 'status', label: 'สถานะ', render: t => t.status === 'done' ? F.badge('✓ ทำแล้ว ' + (t.record.at || '').slice(11, 16), 'success') + `<div class="small muted">${esc(who(t.record))}</div>` : t.status === 'overdue' ? F.badge('เลยเวลา', 'danger') : F.badge('รอดำเนินการ', 'info'), sort: t => rank(t, date) + t.time, csv: t => t.status }
       ],
       rows: () => tasks, searchFn: t => F.personName(t.patient) + ' ' + t.plan.task + ' ' + bedOf(t.patient),
       filters: [{ key: 'status', label: 'สถานะ', options: [{ value: 'pending', label: 'รอดำเนินการ' }, { value: 'overdue', label: 'เลยเวลา' }, { value: 'done', label: 'ทำแล้ว' }] }],
-      defaultSort: 'time', pageSize: 25, exportName: 'ตารางการดูแล_' + date,
-      actions: t => edit && t.status !== 'done' ? [{ label: '✓ บันทึกว่าทำแล้ว', cls: 'primary', onClick: () => {
-        U.formModal({ title: `${t.plan.task} — ${F.personName(t.patient)}`, size: 'md', values: { time: date === F.today() ? F.nowTime() : t.time, detail: '' },
-          fields: [{ key: 'time', label: 'เวลาที่ทำ', type: 'time', required: true }, { key: 'detail', label: 'หมายเหตุ/สิ่งที่พบ', type: 'textarea' }],
-          onSave: v => { S.insert('care_records', { patientId: t.patient.id, branchId: t.patient.branchId, type: 'task', planId: t.plan.id, date, time: t.time, title: t.plan.task, detail: v.detail, at: date + 'T' + v.time, staffId: meStaff(), by: meName() }, { summary: `ดูแลตามแผน: ${t.plan.task} — ${F.personName(t.patient)}` }); U.toast('บันทึกแล้ว'); E.app.route(); } });
-      } }] : []
+      defaultSort: 'status', pageSize: 25, exportName: 'ตารางการดูแล_' + date,   // เลยเวลา → ถึงเวลา → ถัดไป → ทำแล้ว
+      actions: t => edit && t.status !== 'done' ? [{ label: 'ทำแล้ว', cls: 'primary', title: 'บันทึกว่าทำแล้วตอนนี้ (เลิกทำได้)', onClick: () => quickDone(t, date) }, { label: 'ใส่หมายเหตุ', onClick: () => taskForm(t, date) }] : []
     }));
   }
 
@@ -267,6 +279,6 @@
     ], E.app.pickTab('care', params, 'today'), k => E.app.setTab('care', k)));
   }
 
-  E.care = { timesField, ptOptions, carePatients, bedOf, recordForm, vitalsForm, trend, recTitle, recDetail, who };
+  E.care = { quickDone, taskForm, timesField, ptOptions, carePatients, bedOf, recordForm, vitalsForm, trend, recTitle, recDetail, who };
   E.app.register({ key: 'care', phase: 2, render });
 })(window.ECEMS);

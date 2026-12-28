@@ -146,6 +146,37 @@
     }
     return { admin: a, warning };
   };
+  /* เลิกทำการบันทึกให้ยา (กดผิด) — เฉพาะผู้บันทึกเอง ภายใน 5 นาที · คืนสต็อกด้วยรายการเคลื่อนไหวใหม่ ไม่ลบของเดิม และลง Audit Log */
+  V.UNDO_MIN = 5;
+  V.undoDose = adminId => {
+    const a = S().get('med_admins', adminId);
+    if (!a) fail('รายการนี้ถูกยกเลิกไปแล้ว');
+    if (a.by !== me()) fail('เลิกทำได้เฉพาะผู้ที่บันทึกรายการนี้');
+    if (Date.now() - new Date(a.givenAt).getTime() > V.UNDO_MIN * 60000) fail(`เลยเวลาเลิกทำ (${V.UNDO_MIN} นาที)`);
+    const o = S().get('medications', a.orderId) || {}, p = S().get('patients', a.patientId);
+    (a.movementIds || []).forEach(id => {
+      const m = S().get('stock_movements', id);
+      if (m) mv({ type: 'use', itemId: m.itemId, branchId: m.branchId, qty: -m.qty, lot: m.lot, expiryDate: m.expiryDate, unitCost: m.unitCost, note: `คืนสต็อก — เลิกทำการให้ยา ${pname(p)} ${a.time}`, refType: 'med_admin_undo', refId: a.id, audit: false }, '');
+    });
+    S().remove('med_admins', a.id, { summary: `เลิกทำการบันทึก${F().statusText('medAdminStatus', a.status)}: ${o.name || ''} ${a.time} — ${pname(p)}` });
+    return true;
+  };
+  /* งานดูแลตามแผน: บันทึกว่าทำแล้ว / เลิกทำ */
+  V.completeTask = ({ planId, date, time, doneTime, detail }) => {
+    const pl = S().get('care_plans', planId); if (!pl) fail('ไม่พบแผนการดูแล');
+    if (S().first('care_records', r => r.planId === planId && r.date === date && r.time === time)) fail('งานนี้ถูกบันทึกไปแล้ว');
+    const p = S().get('patients', pl.patientId), u = E.auth.user() || {};
+    return S().insert('care_records', { patientId: pl.patientId, branchId: p.branchId, type: 'task', planId, date, time, title: pl.task, detail: detail || '', at: `${date}T${doneTime}`, staffId: u.staffId || '', by: me(), loggedAt: new Date().toISOString() },
+      { summary: `ดูแลตามแผน: ${pl.task} — ${pname(p)}` });
+  };
+  V.undoTask = id => {
+    const r = S().get('care_records', id);
+    if (!r || r.type !== 'task') fail('รายการนี้ถูกยกเลิกไปแล้ว');
+    if (r.by !== me()) fail('เลิกทำได้เฉพาะผู้ที่บันทึกรายการนี้');
+    if (!r.loggedAt || Date.now() - new Date(r.loggedAt).getTime() > V.UNDO_MIN * 60000) fail(`เลยเวลาเลิกทำ (${V.UNDO_MIN} นาที)`);
+    S().remove('care_records', id, { summary: `เลิกทำการบันทึกงานดูแล: ${r.title} — ${pname(S().get('patients', r.patientId))}` });
+    return true;
+  };
 
   /* ---------- ตารางเวร ---------- */
   V.setShift = (staffId, date, shift, opts = {}) => {

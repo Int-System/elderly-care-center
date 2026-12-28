@@ -12,7 +12,7 @@
       const go = () => {
         try {
           const r = V.recordDose({ orderId: d.order.id, date: d.date, time: d.time, status: 'given' });
-          U.toast(r.warning || `ให้ยา ${d.order.name} แล้ว`, r.warning ? 'warn' : 'success', r.warning ? 6000 : 3000);
+          U.toastUndo(r.warning || `ให้ยา ${d.order.name} แล้ว — ${F.personName(d.patient)}`, () => V.undoDose(r.admin.id), r.warning ? 'warn' : 'success');
           E.app.route();
         } catch (e) { U.toast(e.message, 'error', 5000); }
       };
@@ -26,18 +26,18 @@
         { key: 'status', label: 'กรณี', type: 'select', required: true, options: Object.entries(F.labels.medAdminStatus).filter(([k]) => k !== 'given').map(([value, [label]]) => ({ value, label })) },
         { key: 'reason', label: 'เหตุผล', type: 'textarea', required: true, full: true }
       ],
-      onSave: v => { V.recordDose({ orderId: d.order.id, date: d.date, time: d.time, status: v.status, reason: v.reason }); U.toast('บันทึกแล้ว'); E.app.route(); }
+      onSave: v => { const r = V.recordDose({ orderId: d.order.id, date: d.date, time: d.time, status: v.status, reason: v.reason }); U.toastUndo('บันทึกแล้ว', () => V.undoDose(r.admin.id)); E.app.route(); }
     });
   }
 
-  let roundState = { date: null, mine: null };
+  let roundState = { date: null, mine: null, open: {} };
   function roundsTab(el) {
     const S = E.store, F = E.fmt, C = E.calc, U = E.ui, A = E.auth;
     const edit = A.can('meds', 'edit');
     const date = roundState.date || F.today();
     const cs = C.currentShift();
     const isStaff = A.role() === 'staff' && meStaff();
-    const mine = isStaff ? (roundState.mine == null ? true : roundState.mine) : false;
+    const mine = isStaff ? (roundState.mine == null ? !!C.myPatientIds(cs.date, cs.shift).length : roundState.mine) : false;
     const doses = C.doses(date, A.scopeIds(), mine ? C.myPatientIds(cs.date, cs.shift) : null).map(d => Object.assign(d, { date }));
     const cnt = k => doses.filter(d => d.status === k).length;
     const bar = U.h(`<div class="row" style="margin-bottom:12px"><label>วันที่ <input type="date" value="${date}"></label>
@@ -47,40 +47,56 @@
     const chk = bar.querySelector('input[type=checkbox]'); if (chk) chk.addEventListener('change', e => { roundState.mine = e.target.checked; E.app.route(); });
     el.appendChild(bar);
     if (!doses.length) { el.appendChild(U.empty('ไม่มีรอบให้ยาในวันที่เลือก')); return; }
-    const times = [...new Set(doses.map(d => d.time))].sort();
-    times.forEach(t => {
-      const list = doses.filter(d => d.time === t);
-      const pending = list.filter(d => ['due', 'overdue', 'upcoming'].includes(d.status));
-      const card = U.h(`<div class="card" style="margin-bottom:12px"><div class="card-pad row" style="padding-bottom:6px"><h3>รอบ ${t} น.</h3>
+    // ลำดับรอบ: เลยเวลา → ถึงเวลา → ถัดไป → บันทึกครบแล้ว (พับไว้) · รอบแรกที่ต้องทำเปิดไว้ให้
+    const isP = d => ['due', 'overdue', 'upcoming'].includes(d.status);
+    const rounds = [...new Set(doses.map(d => d.time))].map(t => {
+      const l = doses.filter(d => d.time === t), has = s => l.some(d => d.status === s);
+      return { t, rank: has('overdue') ? 0 : has('due') ? 1 : l.some(isP) ? 2 : 3 };
+    }).sort((a, b) => a.rank - b.rank || a.t.localeCompare(b.t));
+    rounds.forEach(({ t, rank }, ri) => {
+      const list = doses.filter(d => d.time === t).sort((a, b) => isP(b) - isP(a));
+      const pending = list.filter(isP);
+      const rk = date + t, open = rk in roundState.open ? roundState.open[rk] : rank < 2 || (rank === 2 && !ri);
+      const card = U.h(`<div class="card rd ${['late', 'now', '', 'done'][rank]}${open ? ' open' : ''}"><div class="rd-h row"><button type="button" class="rd-t" aria-expanded="${open}" aria-label="แสดง/ซ่อนรอบ ${t}">${E.icon('chevronRight')}</button><h3>รอบ ${t} น.</h3>
+        ${rank === 0 ? F.badge(`เลยเวลา ${list.filter(d => d.status === 'overdue').length}`, 'danger') : rank === 1 ? F.badge('ถึงเวลาให้ยา', 'warn') : rank === 2 ? F.badge('รอรอบ', 'info') : F.badge('บันทึกครบแล้ว', 'success')}
         <span class="small muted">${list.length} รายการ · บันทึกแล้ว ${list.length - pending.length}</span><div class="spacer"></div></div><div class="tbl-wrap"></div></div>`);
+      const flip = () => { const o = card.classList.toggle('open'); roundState.open[rk] = o; card.querySelector('.rd-t').setAttribute('aria-expanded', String(o)); };
+      card.querySelector('.rd-t').addEventListener('click', flip);
+      card.querySelector('h3').style.cursor = 'pointer'; card.querySelector('h3').addEventListener('click', flip);
       if (edit && pending.length && date <= F.today()) {
         const b = U.h(`<button class="btn sm">ให้ยาทั้งรอบที่เหลือ (${pending.length})</button>`);
         b.addEventListener('click', async () => {
           const allergic = pending.filter(d => C.allergyHit(d.patient, d.order.name));
           const ok = await U.confirm(`บันทึก "ให้ยาแล้ว" ${pending.length - allergic.length} รายการในรอบ ${t} น.?${allergic.length ? `\n\nข้าม ${allergic.length} รายการที่มีประวัติแพ้ยา (ต้องบันทึกทีละรายการ)` : ''}`, { okLabel: 'บันทึก' });
           if (!ok) return;
-          let n = 0; const warns = [];
-          pending.filter(d => !allergic.includes(d)).forEach(d => { try { const r = E.svc.recordDose({ orderId: d.order.id, date, time: t, status: 'given' }); n++; if (r.warning) warns.push(r.warning); } catch (e) { warns.push(e.message); } });
-          U.toast(`บันทึกแล้ว ${n} รายการ${warns.length ? ' · มีคำเตือน ' + warns.length + ' รายการ' : ''}`, warns.length ? 'warn' : 'success', 5000);
+          let n = 0; const warns = [], ids = [];
+          pending.filter(d => !allergic.includes(d)).forEach(d => { try { const r = E.svc.recordDose({ orderId: d.order.id, date, time: t, status: 'given' }); n++; ids.push(r.admin.id); if (r.warning) warns.push(r.warning); } catch (e) { warns.push(e.message); } });
+          U.toastUndo(`บันทึกแล้ว ${n} รายการ${warns.length ? ' · มีคำเตือน ' + warns.length + ' รายการ' : ''}`, () => ids.forEach(id => E.svc.undoDose(id)), warns.length ? 'warn' : 'success');
           E.app.route();
         });
         card.querySelector('.row').appendChild(b);
       }
-      const tbl = U.h('<table class="tbl"><thead><tr><th>ผู้สูงอายุ</th><th>ยา / ขนาด</th><th>วิธีใช้</th><th>สถานะ</th><th class="actions"></th></tr></thead><tbody></tbody></table>');
+      const tbl = U.h('<table class="tbl cardy"><thead><tr><th>ผู้สูงอายุ</th><th>ยา / ขนาด</th><th>วิธีใช้</th><th>สถานะ</th><th class="actions"></th></tr></thead><tbody></tbody></table>');
       list.forEach(d => {
         const hit = C.allergyHit(d.patient, d.order.name);
         const st = d.admin ? F.statusBadge('medAdminStatus', d.admin.status) + `<div class="small muted">${esc(d.admin.by || F.personName(S.get('staff', d.admin.staffId)) || '')}${d.admin.reason ? ' · ' + esc(d.admin.reason) : ''}</div>`
           : d.status === 'overdue' ? F.badge('เลยเวลา', 'danger') : d.status === 'due' ? F.badge('ถึงเวลาให้ยา', 'warn') : F.badge('รอรอบ', 'info');
-        const tr = U.h(`<tr><td><a href="#/patients/${d.patient.id}">${esc(F.personName(d.patient))}</a><div class="small muted">${esc(bedOf(d.patient))}</div>${d.patient.drugAllergies && d.patient.drugAllergies !== 'ไม่มี' ? `<div>${F.badge('แพ้ ' + d.patient.drugAllergies, 'danger')}</div>` : ''}</td>
-          <td><b>${esc(d.order.name)}</b> ${hit ? F.badge('⚠ ตรงกับยาที่แพ้', 'danger') : ''}<div class="small muted">${esc(d.order.dose)}</div></td><td class="small">${esc(d.order.route || '')} ${esc(d.order.instruction || '')}</td><td>${st}</td><td class="actions"></td></tr>`);
+        const tr = U.h(`<tr><td class="c-main"><a href="#/patients/${d.patient.id}">${esc(F.personName(d.patient))}</a><div class="small muted">${esc(bedOf(d.patient))}</div>${d.patient.drugAllergies && d.patient.drugAllergies !== 'ไม่มี' ? `<div>${F.badge('แพ้ ' + d.patient.drugAllergies, 'danger')}</div>` : ''}</td>
+          <td data-label="ยา / ขนาด"><div><b>${esc(d.order.name)}</b> ${hit ? F.badge('⚠ ตรงกับยาที่แพ้', 'danger') : ''}<div class="small muted">${esc(d.order.dose)}</div></div></td><td class="small" data-label="วิธีใช้">${esc(d.order.route || '')} ${esc(d.order.instruction || '')}</td><td data-label="สถานะ"><div>${st}</div></td><td class="actions"></td></tr>`);
         if (edit && !d.admin && date <= F.today()) {
           const a = U.h('<button class="btn sm primary">ให้ยาแล้ว</button>'); a.addEventListener('click', () => doseForm(d, 'given'));
           const b = U.h('<button class="btn sm ghost">ไม่ได้ให้</button>'); b.addEventListener('click', () => doseForm(d, 'missed'));
           tr.querySelector('.actions').append(a, b);
         }
+        if (pending.length && !isP(d)) tr.hidden = true;                 // รอบที่ยังทำไม่ครบ: ซ่อนรายการที่บันทึกแล้วไว้ก่อน
         tbl.querySelector('tbody').appendChild(tr);
       });
       card.querySelector('.tbl-wrap').appendChild(tbl);
+      if (pending.length && pending.length < list.length) {
+        const m = U.h(`<button type="button" class="btn sm ghost rd-more">แสดงที่บันทึกแล้ว ${list.length - pending.length} รายการ</button>`);
+        m.addEventListener('click', () => { tbl.querySelectorAll('tr[hidden]').forEach(x => { x.hidden = false; }); m.remove(); });
+        card.querySelector('.tbl-wrap').appendChild(m);
+      }
       el.appendChild(card);
     });
   }
