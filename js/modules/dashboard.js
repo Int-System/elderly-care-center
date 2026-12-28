@@ -62,7 +62,7 @@
       <div class="hero-kpis" id="hero"></div>
       <div class="dash-row">
         <div class="card">${showMoney
-          ? '<div class="card-head"><h3>รายรับและรายจ่าย 12 เดือน</h3><a class="small" href="#/finance">การเงินและต้นทุน ›</a></div><div class="chart-box" style="height:290px"><canvas id="c-fin"></canvas></div>'
+          ? '<div class="card-head"><h3>รายรับและรายจ่าย 12 เดือน</h3>' + (st.to.slice(0, 7) >= F.today().slice(0, 7) ? '<span class="small muted">เดือนปัจจุบันยังไม่ปิดยอด</span>' : '') + '<a class="small" href="#/finance">การเงินและต้นทุน ›</a></div><div class="chart-box" style="height:290px"><canvas id="c-fin"></canvas></div>'
           : '<div class="card-head"><h3>อัตราการใช้เตียงแต่ละสาขา</h3></div><div class="chart-box" style="height:290px"><canvas id="c-occ"></canvas></div>'}</div>
         <div class="card"><div class="card-head"><h3>ต้องจัดการวันนี้</h3><span class="badge tone-muted" id="todo-n"></span></div><div class="todo-list" id="todo"></div></div>
       </div>
@@ -127,10 +127,12 @@
     const H = [hero('อัตราการใช้เตียง', F.pct(bs.occupancyPct), 'bed', 'teal', `<div class="hint">ใช้งาน ${F.int(bs.occupied)} / พร้อมให้บริการ ${F.int(bs.serviceable)} · ว่าง ${F.int(bs.available)} เตียง</div>${meter}`)];
     let dropLabels = ['อัตราการใช้เตียง'];
     if (fin) {
+      // ช่วงที่เลือกครอบเดือนปัจจุบัน = ค่าใช้จ่ายสิ้นเดือน (เงินเดือน ค่าน้ำไฟ ฯลฯ) อาจยังบันทึกไม่ครบ
+      const openMonth = st.to.slice(0, 7) >= F.today().slice(0, 7) ? '<br><span class="badge tone-warn" title="ค่าใช้จ่ายของเดือนนี้อาจยังบันทึกไม่ครบ กำไรจริงอาจต่ำกว่านี้">เดือนนี้ยังไม่ปิดยอด</span>' : '';
       const pr = prevRange(st.from, st.to), pv = C.pnl(ids, pr.from, pr.to), ag = C.aging(ids);
       const cmp = `<span class="small muted">เทียบ ${F.date(pr.from)}–${F.date(pr.to)}</span>`;
       H.push(hero('รายรับรวม', F.money(fin.revenue), 'cash', 'green', `<div class="hint">${delta(fin.revenue, pv.revenue, true)}${cmp}</div>${spark(ser12.slice(-6).map(x => x.revenue), TEAL)}`));
-      H.push(hero('กำไร / ขาดทุน', `<span class="${fin.profit < 0 ? 'neg' : ''}">${F.money(fin.profit)}</span>`, 'up', fin.profit < 0 ? 'red' : 'green', `<div class="hint">${delta(fin.profit, pv.profit, true)}${fin.margin == null ? 'บาท' : 'อัตรากำไร ' + F.pct(fin.margin)}</div>${spark(ser12.slice(-6).map(x => x.profit), TEAL_D)}`));
+      H.push(hero('กำไร / ขาดทุน', `<span class="${fin.profit < 0 ? 'neg' : ''}">${F.money(fin.profit)}</span>`, 'up', fin.profit < 0 ? 'red' : 'green', `<div class="hint">${delta(fin.profit, pv.profit, true)}${fin.margin == null ? 'บาท' : 'อัตรากำไร ' + F.pct(fin.margin)}${openMonth}</div>${spark(ser12.slice(-6).map(x => x.profit), TEAL_D)}`));
       H.push(hero('ยอดค้างชำระ', F.money(ag.total), 'alert', ag.overdue ? 'red' : 'slate', `<div class="hint">${ag.count} ใบ · เกินกำหนด <b style="color:${ag.overdue ? '#b91c1c' : 'inherit'}">${F.money(ag.overdue)}</b> บาท</div>${ag.total ? `<div class="occ-meter"><i style="width:${ag.overdue / ag.total * 100}%;background:#f87171"></i><i style="width:${(ag.total - ag.overdue) / ag.total * 100}%;background:#fde68a"></i></div>` : ''}`));
       dropLabels = dropLabels.concat(['รายรับรวม', 'กำไร / ขาดทุน', 'ยอดค้างชำระ']);
     } else {

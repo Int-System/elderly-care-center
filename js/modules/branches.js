@@ -42,8 +42,32 @@
     ];
   }
 
+  const view = { mode: null };   // การ์ด/ตาราง (จำไว้ระหว่างใช้งาน)
+  function drawCards(host, api) {
+    const F = E.fmt, C = E.calc, U = E.ui;
+    host.innerHTML = '';
+    E.auth.allowedBranches().slice().sort((a, b) => a.code.localeCompare(b.code)).forEach(b => {
+      const s = C.bedStats([b.id]), p = C.patientStats([b.id]), t = C.staffStats([b.id]), mgr = E.store.get('staff', b.managerStaffId);
+      const c = U.h(`<article class="card br-card ${b.status !== 'active' ? 'off' : ''}">
+        ${b.image ? `<img class="br-img" src="${esc(b.image)}" alt="">` : ''}
+        <div class="br-top"><div><a href="#/branches/${b.id}"><h3>${esc(b.name)}</h3></a><div class="small muted">${esc(b.code)} · ${esc(b.district)} · ${esc(b.province)}</div></div>${F.statusBadge('branchStatus', b.status)}</div>
+        <div class="br-mid">${U.ring(s.occupancyPct, F.pct(s.occupancyPct))}<div class="br-facts">
+          <div class="${s.available ? 'free' : ''}"><b>${F.int(s.available)}</b><span>เตียงว่าง จาก ${F.int(s.total)}</span></div>
+          <div><b>${F.int(p.current)}</b><span>ผู้เข้าพัก</span></div>
+          <div><b>${F.int(t.active)}</b><span>พนักงาน</span></div>
+          <div><b>${F.int(p.waiting + p.reserved)}</b><span>รอเข้าพัก / จอง</span></div></div></div>
+        <div class="br-mgr">${mgr ? `${U.avatar(mgr)}<span><b>${esc(F.personName(mgr))}</b><small>ผู้จัดการสาขา</small></span>` : '<span class="muted">ยังไม่กำหนดผู้จัดการสาขา</span>'}${b.phone ? `<a class="btn sm" href="tel:${esc(b.phone)}">${E.icon('phone')}${esc(b.phone)}</a>` : ''}</div>
+        <div class="br-acts"><a class="btn sm" href="#/branches/${b.id}">ดูรายละเอียด</a><span class="spacer"></span></div></article>`);
+      const acts = c.querySelector('.br-acts');
+      api.actionsFor(b).forEach(a => { const x = U.h(`<button type="button" class="btn sm ${a.cls || 'ghost'}">${esc(a.label)}</button>`); x.addEventListener('click', () => a.onClick(b)); acts.appendChild(x); });
+      host.appendChild(c);
+    });
+  }
+
   function list(el) {
     const F = E.fmt, A = E.auth;
+    if (!view.mode) view.mode = A.allowedBranches().length > 12 ? 'table' : 'cards';
+    const cards = E.ui.h('<div class="br-grid"></div>');
     E.crud.mount(el, {
       module: 'branches', collection: 'branches', title: 'บริหารศูนย์ดูแล', singular: 'สาขา',
       subtitle: 'จำนวนอาคาร/ชั้น/ห้อง/เตียง คำนวณจากผังห้องและเตียงจริง — จัดการโครงสร้างได้ที่เมนู "ห้องพักและเตียง"',
@@ -77,10 +101,16 @@
         { key: 'status', label: 'สถานะ', render: b => F.statusBadge('branchStatus', b.status), csv: b => F.statusText('branchStatus', b.status) }
       ],
       filters: [{ key: 'status', label: 'สถานะ', options: F.options(F.labels.branchStatus) }],
-      toolbar: (bar) => {
+      onRefresh: api => drawCards(cards, api),
+      toolbar: (bar, api) => {
         const b = E.ui.h('<button class="btn">เปรียบเทียบสาขา</button>');
         b.addEventListener('click', compare);
         bar.prepend(b);
+        const seg = E.ui.h(`<div class="seg view-seg" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" class="btn" data-v="cards">${E.icon('grid')}การ์ด</button><button type="button" class="btn" data-v="table">${E.icon('list')}ตาราง</button></div>`);
+        const set = m => { view.mode = m; cards.hidden = m !== 'cards'; api.table().hidden = m !== 'table'; seg.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x.dataset.v === m); x.setAttribute('aria-pressed', String(x.dataset.v === m)); }); };
+        seg.querySelectorAll('button').forEach(x => x.addEventListener('click', () => set(x.dataset.v)));
+        bar.prepend(seg);
+        drawCards(cards, api); api.table().before(cards); set(view.mode);
       }
     });
   }

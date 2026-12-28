@@ -155,7 +155,7 @@ window.ECEMS = window.ECEMS || {};
   L.weekdayFull = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
   /* Phase 5 — ชื่อภาษาไทยสำหรับ Audit Log */
   L.auditAction = { create: 'เพิ่ม', update: 'แก้ไข', delete: 'ลบ', cancel: 'ยกเลิก', close: 'ปิด', payment: 'รับชำระ', login: 'เข้าสู่ระบบ', logout: 'ออกจากระบบ',
-    view_health: 'เปิดดูข้อมูลสุขภาพ', export: 'Export/พิมพ์', backup: 'สำรองข้อมูล', restore: 'กู้คืนข้อมูล', seed: 'สร้างข้อมูลตัวอย่าง', copy: 'คัดลอก',
+    view_health: 'เปิดดูข้อมูลสุขภาพ', view_id: 'เปิดดูเลขประจำตัวประชาชน', export: 'Export/พิมพ์', backup: 'สำรองข้อมูล', restore: 'กู้คืนข้อมูล', seed: 'สร้างข้อมูลตัวอย่าง', copy: 'คัดลอก',
     generate: 'สร้างอัตโนมัติ', transfer: 'โอนย้าย', auto_assign: 'จัดงานอัตโนมัติ', use: 'ใช้สินค้า', issue: 'เบิกสินค้า', approve: 'อนุมัติ', reject: 'ไม่อนุมัติ', void: 'ยกเลิก (Void)' };
   L.collectionName = { system: 'ระบบ', reports: 'รายงาน', branches: 'สาขา', buildings: 'อาคาร', floors: 'ชั้น', rooms: 'ห้อง', beds: 'เตียง', patients: 'ผู้สูงอายุ',
     admissions: 'การเข้าพัก/ย้าย', packages: 'แพ็กเกจ', service_items: 'รายการบริการ', patient_contracts: 'สัญญาบริการ', contract_history: 'ประวัติสัญญา', approvals: 'การอนุมัติ',

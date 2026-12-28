@@ -19,7 +19,8 @@
     const head = U.h(`<div class="page-head"><div><h2>${esc(cfg.title)}</h2>${cfg.subtitle ? `<div class="sub">${esc(cfg.subtitle)}</div>` : ''}</div><div class="spacer"></div><div class="row head-actions"></div></div>`);
     el.appendChild(head);
     const actionsEl = head.querySelector('.head-actions');
-    const api = { refresh: () => table.refresh(), openForm: r => openForm(r) };
+    const refresh = () => { table.refresh(); if (cfg.onRefresh) cfg.onRefresh(api); };
+    const api = { refresh, actionsFor: r => rowActions(r), table: () => table, openForm: r => openForm(r) };
     if (can(cfg.canCreate, null, true)) {
       const add = U.h(`<button class="btn primary">+ เพิ่ม${esc(cfg.singular || '')}</button>`);
       add.addEventListener('click', () => openForm(null));
@@ -36,7 +37,9 @@
       onRowClick: cfg.onRowClick || (r => openForm(r, !can(cfg.canEdit, r, true))),
       pageSize: cfg.pageSize, defaultSort: cfg.defaultSort, defaultDir: cfg.defaultDir,
       emptyAction: can(cfg.canCreate, null, true) ? { label: '+ เพิ่ม' + (cfg.singular || ''), onClick: () => openForm(null) } : null,
-      actions: r => {
+      actions: r => rowActions(r)
+    });
+    function rowActions(r) {
         const list = (cfg.rowActions ? cfg.rowActions(r, api) : []).slice();
         if (can(cfg.canEdit, r, true)) list.push({ label: 'แก้ไข', onClick: () => openForm(r) });
         const mode = cfg.deleteMode || 'both';
@@ -46,8 +49,7 @@
         }
         if (mode !== 'deactivate' && can(cfg.canDelete, r, true)) list.push({ label: 'ลบ', cls: 'danger', onClick: () => del(r) });
         return list;
-      }
-    });
+    }
     el.appendChild(table);
     if (cfg.toolbar) cfg.toolbar(actionsEl, api);
 
@@ -57,7 +59,7 @@
       if (!on && cfg.beforeDeactivate) { const msg = cfg.beforeDeactivate(r); if (msg) return U.alertBox(msg, 'ไม่สามารถปิดใช้งานได้'); }
       S.update(cfg.collection, r.id, { [statusKey]: on ? (cfg.activeValue !== undefined ? cfg.activeValue : 'active') : cfg.inactiveValue, isActive: on }, { action: on ? 'activate' : 'deactivate', summary: (on ? 'เปิดใช้งาน ' : 'ปิดใช้งาน ') + (r.code || r.name) });
       U.toast(on ? 'เปิดใช้งานแล้ว' : 'ปิดใช้งานแล้ว');
-      table.refresh();
+      refresh();
     }
     async function del(r) {
       const refs = S.references(cfg.collection, r.id);
@@ -69,7 +71,7 @@
       if (!ok) return;
       S.remove(cfg.collection, r.id);
       U.toast('ลบแล้ว');
-      table.refresh();
+      refresh();
     }
     function openForm(rec, readOnly) {
       const isNew = !rec;
@@ -101,7 +103,7 @@
             if (cfg.afterSave) cfg.afterSave(saved, isNew);
             m.close();
             U.toast(isNew ? 'เพิ่มข้อมูลแล้ว' : 'บันทึกการแก้ไขแล้ว');
-            table.refresh();
+            refresh();
           }
         }
       ];

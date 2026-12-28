@@ -2,7 +2,6 @@
 (function (E) {
   'use strict';
   const esc = s => E.fmt.esc(s);
-  const SH_COLOR = { morning: 'info', afternoon: 'warn', night: 'purple', off: 'muted', leave: 'danger' };
   const st = { month: null, date: null, shift: null, who: 'carers' };
   const meStaff = () => (E.auth.user() || {}).staffId || '';
 
@@ -36,39 +35,43 @@
     const visitDays = {}; S.all('homecare_visits').forEach(v => { if (v.date.startsWith(ym) && C.ACTIVE_VISIT.includes(v.status)) (v.staffIds || []).forEach(s => { visitDays[s + '|' + v.date] = (visitDays[s + '|' + v.date] || 0) + 1; }); });
     const bar = U.h(`<div class="row" style="margin-bottom:12px"></div>`);
     bar.appendChild(U.branchSelect(() => E.app.route()));
-    const mi = U.h(`<input type="month" value="${ym}">`); mi.addEventListener('change', () => { st.month = mi.value; E.app.route(); }); bar.appendChild(mi);
+    const mv = n => { const d = new Date(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1); st.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; E.app.route(); };
+    const nav = U.h('<div class="month-nav"><button type="button" class="btn" aria-label="เดือนก่อน">‹</button><button type="button" class="btn" aria-label="เดือนถัดไป">›</button></div>');
+    const mi = U.h(`<input type="month" value="${ym}" aria-label="เดือน">`); mi.addEventListener('change', () => { if (!mi.value) return; st.month = mi.value; E.app.route(); }); nav.insertBefore(mi, nav.lastChild);
+    nav.firstChild.addEventListener('click', () => mv(-1)); nav.lastChild.addEventListener('click', () => mv(1)); bar.appendChild(nav);
     const who = U.h(`<select><option value="carers">เฉพาะสายดูแล</option><option value="all">พนักงานทั้งหมด</option></select>`); who.value = st.who; who.addEventListener('change', () => { st.who = who.value; E.app.route(); }); bar.appendChild(who);
     bar.appendChild(U.h(`<div class="spacer"></div>`));
-    bar.appendChild(U.h(`<div class="legend small">${Object.entries(F.labels.shiftType).map(([k, [l]]) => `<span class="badge tone-${SH_COLOR[k]}">${F.labels.shiftShort[k]} = ${l}</span>`).join(' ')} <span class="badge tone-teal">HC = งาน Home Care</span></div>`));
+    bar.appendChild(U.h(`<div class="legend small ro-key">${Object.entries(F.labels.shiftType).map(([k, [l]]) => `<span><i class="sh-${k}">${F.labels.shiftShort[k]}</i>${l}</span>`).join('')}<span><i class="sh-hc">HC</i>Home Care</span></div>`));
     el.appendChild(bar);
     const today = F.today();
     const res = C.residentsNow(br).length, set = S.settings();
     const need = { morning: Math.ceil(res / set.staffRatioDay), afternoon: Math.ceil(res / set.staffRatioDay), night: Math.ceil(res / set.staffRatioNight) };
-    let html = `<div class="card" style="overflow:auto"><table class="tbl roster"><thead><tr><th class="sticky">พนักงาน</th>${dates.map(d => `<th class="center ${d === today ? 'today' : ''} ${[0, 6].includes(F.weekdayOf(d)) ? 'wkend' : ''}">${Number(d.slice(8))}<div class="small muted">${F.labels.weekday[F.weekdayOf(d)]}</div></th>`).join('')}<th class="num">วันทำงาน</th></tr></thead><tbody>`;
+    const dayCls = d => `${d === today ? 'today' : ''} ${[0, 6].includes(F.weekdayOf(d)) ? 'wkend' : ''}`;
+    let html = `<div class="card roster-box"><table class="tbl roster"><thead><tr><th class="sticky">พนักงาน ${staff.length} คน</th>${dates.map(d => `<th class="center ${dayCls(d)}"><span>${F.labels.weekday[F.weekdayOf(d)]}</span><b>${Number(d.slice(8))}</b></th>`).join('')}<th class="num">วันทำงาน</th></tr></thead><tbody>`;
+    // แถวสรุปกำลังคนต่อกะ (เฉพาะสายดูแล) — อยู่บนสุดให้เห็นวันที่คนไม่พอทันที
+    const cnt = {}; S.all('shifts').forEach(x => { if (x.branchId === br && x.date.startsWith(ym) && C.isCarer(S.get('staff', x.staffId))) cnt[x.shift + x.date] = (cnt[x.shift + x.date] || 0) + 1; });
+    C.SHIFTS.forEach(sh => {
+      html += `<tr class="sum"><td class="sticky"><i class="sh-${sh}">${F.labels.shiftShort[sh]}</i>เวร${F.statusText('shiftType', sh)}<small>ต้องการ ${need[sh]} คน</small></td>`;
+      dates.forEach(d => { const n = cnt[sh + d] || 0; html += `<td class="center ${dayCls(d)} ${n && n < need[sh] ? 'low' : ''}" ${n && n < need[sh] ? `title="ขาด ${need[sh] - n} คน"` : ''}>${n || '–'}</td>`; });
+      html += '<td></td></tr>';
+    });
     staff.forEach(s => {
       let work = 0;
-      html += `<tr><td class="sticky"><b>${esc(F.personName(s))}</b><div class="small muted">${esc(s.position)}${s.homecareEnabled ? ' · HC' : ''}</div></td>`;
+      html += `<tr><td class="sticky"><div class="ro-name">${U.avatar(s)}<span><b>${esc(F.personName(s))}</b><small>${esc(s.position)}${s.homecareEnabled ? ' · HC' : ''}</small></span></div></td>`;
       dates.forEach(d => {
         const x = idx[s.id + '|' + d], hc = visitDays[s.id + '|' + d];
         if (x && C.SHIFTS.includes(x.shift)) work++;
-        const lab = x ? `<span class="badge tone-${SH_COLOR[x.shift]}">${F.labels.shiftShort[x.shift]}${x.ot ? '+' : ''}</span>` : '';
-        html += `<td class="center cell ${edit ? 'clickable' : ''}" data-s="${s.id}" data-d="${d}">${lab}${hc ? '<div><span class="badge tone-teal">HC</span></div>' : ''}</td>`;
+        const tip = `${F.personName(s)} · ${F.date(d)}${x ? ' · ' + F.statusText('shiftType', x.shift) + (x.ot ? ' (OT)' : '') : ' · ยังไม่จัดเวร'}${hc ? ` · Home Care ${hc} งาน` : ''}`;
+        html += `<td class="center cell ${dayCls(d)} ${edit ? 'clickable' : ''}" data-s="${s.id}" data-d="${d}" title="${esc(tip)}"><span class="sh ${x ? 'sh-' + x.shift : 'none'}">${x ? F.labels.shiftShort[x.shift] + (x.ot ? '+' : '') : ''}${hc ? '<em>HC</em>' : ''}</span></td>`;
       });
-      html += `<td class="num">${work}</td></tr>`;
-    });
-    // แถวสรุปกำลังคนต่อกะ (เฉพาะสายดูแล ไม่นับคนที่ออกงาน Home Care)
-    C.SHIFTS.forEach(sh => {
-      html += `<tr class="sum"><td class="sticky small"><b>${F.statusText('shiftType', sh)}</b> ผู้ดูแล (ต้องการ ${need[sh]})</td>`;
-      dates.forEach(d => {
-        const n = S.all('shifts').filter(x => x.branchId === br && x.date === d && x.shift === sh && C.isCarer(S.get('staff', x.staffId))).length;
-        html += `<td class="center small" style="${n && n < need[sh] ? 'color:var(--danger);font-weight:700' : n ? '' : 'color:var(--faint)'}">${n || '–'}</td>`;
-      });
-      html += '<td></td></tr>';
+      html += `<td class="num"><b>${work}</b></td></tr>`;
     });
     html += '</tbody></table></div>';
-    const wrap = U.h(`<div>${html}<p class="small muted">ผู้เข้าพักปัจจุบัน ${res} คน · เกณฑ์ ผู้สูงอายุไม่เกิน ${set.staffRatioDay} คนต่อผู้ดูแล 1 คน (กลางวัน) / ${set.staffRatioNight} คน (กลางคืน) — ตัวเลขสีแดง = ไม่พอ${edit ? ' · คลิกช่องเพื่อจัดเวร' : ''}</p></div>`);
+    const wrap = U.h(`<div>${html}<p class="small muted">ผู้เข้าพักปัจจุบัน ${res} คน · เกณฑ์ ผู้สูงอายุไม่เกิน ${set.staffRatioDay} คนต่อผู้ดูแล 1 คน (กลางวัน) / ${set.staffRatioNight} คน (กลางคืน) — ช่องสีแดง = คนไม่พอ${edit ? ' · คลิกช่องเพื่อจัดเวร' : ''}</p></div>`);
     if (edit) wrap.querySelectorAll('td.cell').forEach(td => td.addEventListener('click', () => shiftPicker(S.get('staff', td.dataset.s), td.dataset.d)));
     el.appendChild(wrap);
+    const box = wrap.querySelector('.roster-box'), th = box.querySelector('th.today');
+    if (th) requestAnimationFrame(() => { box.scrollLeft = Math.max(0, th.offsetLeft - box.querySelector('th.sticky').offsetWidth - 3 * th.offsetWidth); });   // เลื่อนให้เห็นวันนี้
     if (edit) {
       const tools = U.h('<div class="row" style="margin-top:10px"><button class="btn">คัดลอกตารางสัปดาห์ก่อนไปสัปดาห์ถัดไป</button></div>');
       tools.querySelector('button').addEventListener('click', () => copyWeek(br));

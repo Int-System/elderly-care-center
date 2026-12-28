@@ -2,7 +2,7 @@
 (function (E) {
   'use strict';
   const esc = s => E.fmt.esc(s);
-  const state = { tab: 'info' };
+  const state = { tab: 'overview' };
 
   const statusOf = p => {
     const F = E.fmt;
@@ -114,7 +114,7 @@
         { key: 'code', label: 'รหัส' },
         { key: 'name', label: 'ชื่อ–นามสกุล', render: p => `<div class="row" style="gap:8px;flex-wrap:nowrap">${U.avatar(p)}<div><b>${esc(F.fullName(p))}</b><div class="small muted">${esc(F.labels.gender[p.gender] || '')} · ${F.age(p.birthDate)} ปี</div></div></div>`, sort: p => p.firstName, csv: p => F.fullName(p) },
         { key: 'age', label: 'อายุ', align: 'right', render: p => F.age(p.birthDate), sort: p => F.age(p.birthDate) },
-        { key: 'nid', label: 'เลขบัตรประชาชน', render: p => A.canSeeFullId() ? F.formatId(p.nationalId) : F.maskId(p.nationalId), sortable: false },
+        { key: 'nid', label: 'เลขบัตรประชาชน', render: p => F.maskId(p.nationalId), sortable: false },
         { key: 'branch', label: 'สาขา', render: p => esc((S.get('branches', p.branchId) || {}).code || '–') },
         { key: 'bed', label: 'ห้อง / เตียง', render: p => esc(bedText(p)) },
         { key: 'careLevel', label: 'ระดับการช่วยเหลือ', render: p => esc(p.careLevel || '–') },
@@ -187,6 +187,7 @@
     });
     const health = A.canViewHealth();
     const tabs = [
+      { key: 'overview', label: 'ภาพรวม', render: b => overviewTab(b, p) },
       { key: 'info', label: 'ข้อมูลส่วนบุคคล', render: b => infoTab(b, p) },
       ...(health ? [{ key: 'health', label: 'ข้อมูลสุขภาพ', render: b => healthTab(b, p) }] : []),
       ...(health && A.can('care', 'view') ? [{ key: 'care', label: 'การดูแลและยา', render: b => careTab(b, p) }] : []),
@@ -195,8 +196,73 @@
       { key: 'timeline', label: 'ประวัติรวม', render: b => timelineTab(b, p) },
       { key: 'audit', label: 'ประวัติการแก้ไข', render: b => auditTab(b, p) }
     ];
-    if (!tabs.some(t => t.key === state.tab)) state.tab = 'info';
+    if (!tabs.some(t => t.key === state.tab)) state.tab = 'overview';
     el.appendChild(U.tabs(tabs, state.tab, k => { state.tab = k; }));
+  }
+
+  /* แท็บภาพรวม: สิ่งที่ต้องรู้ทันทีเมื่อเปิดหน้าผู้สูงอายุ */
+  function sparkline(vals) {
+    const v = vals.filter(x => x != null && x !== '').map(Number);
+    if (v.length < 2) return '<div class="vt-sp"></div>';
+    const lo = Math.min(...v), hi = Math.max(...v), W = 120, H = 30, y = x => H - 4 - (hi === lo ? 0.5 : (x - lo) / (hi - lo)) * (H - 8), x = i => 3 + i / (v.length - 1) * (W - 8);
+    return `<svg class="vt-sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${v.map((a, i) => `${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+  function overviewTab(el, p) {
+    const S = E.store, F = E.fmt, C = E.calc, U = E.ui, A = E.auth, ic = E.icon;
+    const health = A.canViewHealth(), care = health && A.can('care', 'view'), today = F.today(), resident = C.isResident(p);
+    const has = x => x && !/^(ไม่มี|ไม่แพ้|-|–)$/.test(String(x).trim());
+    const root = U.h('<div class="pt-ov"><div class="pt-main"></div><aside class="pt-side"></aside></div>');
+    const main = root.querySelector('.pt-main'), side = root.querySelector('.pt-side');
+    const card = (host, title, body, cls) => { const c = U.h(`<section class="card pt-card ${cls || ''}"><h3>${title}</h3>${body}</section>`); host.appendChild(c); return c; };
+    const act = (c, label, fn) => { const b = U.h(`<button type="button" class="btn sm">${esc(label)}</button>`); b.addEventListener('click', fn); let h = c.querySelector('.pt-acts'); if (!h) { h = U.h('<span class="pt-acts"></span>'); c.querySelector('h3').appendChild(h); } h.appendChild(b); };
+
+    if (health) {
+      const warn = [
+        has(p.drugAllergies) && ['red', 'warn', 'แพ้ยา', p.drugAllergies], has(p.foodAllergies) && ['red', 'warn', 'แพ้อาหาร', p.foodAllergies],
+        has(p.dietRestrictions) && ['amber', 'bowl', 'อาหาร', p.dietRestrictions], has(p.specialCare) && ['blue', 'hand', 'ดูแลเฉพาะ', p.specialCare], has(p.diseases) && ['slate', 'stethoscope', 'โรคประจำตัว', p.diseases]
+      ].filter(Boolean);
+      if (warn.length) main.appendChild(U.h(`<div class="pt-warn">${warn.map(([tone, icn, l, t]) => `<div class="${tone}">${ic(icn)}<span><small>${l}</small><b>${esc(t)}</b></span></div>`).join('')}</div>`));
+    }
+    if (care) {
+      const list = S.all('vitals').filter(v => v.patientId === p.id).sort((a, b) => a.at.localeCompare(b.at)).slice(-14), v = list[list.length - 1];
+      const fl = v ? C.vitalFlags(v) : [], bad = (...k) => k.some(x => fl.includes(x));
+      const t = (label, val, unit, isBad, vals) => `<div class="vt ${isBad ? 'bad' : ''}"><div class="l">${label}${isBad ? '<span>ผิดปกติ</span>' : ''}</div><div class="v">${val == null ? '–' : esc(val)}<small>${unit}</small></div>${sparkline(vals)}</div>`;
+      const c = card(main, 'สัญญาณชีพล่าสุด', v ? `<div class="vt-grid">${t('ความดัน', v.sys != null ? `${v.sys}/${v.dia == null ? '–' : v.dia}` : null, 'mmHg', bad('sys', 'dia'), list.map(x => x.sys))}${t('ชีพจร', v.pulse, 'ครั้ง/นาที', bad('pulse'), list.map(x => x.pulse))}${t('อุณหภูมิ', v.temp, '°C', bad('temp'), list.map(x => x.temp))}${t('ออกซิเจน', v.spo2, '%', bad('spo2'), list.map(x => x.spo2))}</div>
+        <p class="small muted" style="margin:10px 0 0">วัดเมื่อ ${F.dateTime(v.at)} · ${esc(E.care.who(v))} · เส้นกราฟคือ ${list.length} ครั้งล่าสุด (ความดันใช้ตัวบน)</p>` : '<p class="muted">ยังไม่มีการวัดสัญญาณชีพ</p>');
+      if (A.can('care', 'edit')) act(c, '+ สัญญาณชีพ', () => E.care.vitalsForm({ patientId: p.id }));
+      if (v) act(c, 'กราฟแนวโน้ม', () => E.care.trend(p.id));
+
+      const two = U.h('<div class="pt-two"></div>'); main.appendChild(two);
+      const doses = C.doses(today, null, [p.id]), dn = doses.filter(d => d.admin).length;
+      const tone = { overdue: 'danger', due: 'warn', upcoming: 'muted' }, txt = { overdue: 'เลยเวลา', due: 'ถึงเวลา', upcoming: 'รอเวลา' };
+      card(two, `ยาวันนี้ <span class="small muted">ให้แล้ว ${dn}/${doses.length}</span>`, doses.length ? `<ul class="pt-list">${doses.map(d => `<li><time>${esc(d.time)}</time><span><b>${esc(d.order.name)}</b><small>${esc(d.order.dose || '')}${C.allergyHit(p, d.order.name) ? ' · <em>ตรงกับยาที่แพ้</em>' : ''}</small></span>${d.admin ? F.statusBadge('medAdminStatus', d.status) : F.badge(txt[d.status] || d.status, tone[d.status] || 'muted')}</li>`).join('')}</ul>` : '<p class="muted">ไม่มีรอบยาวันนี้</p>')
+        .appendChild(U.h('<a class="small" href="#/meds">ไปหน้ารอบให้ยา ›</a>'));
+      const tasks = C.careTasks(today, null, [p.id]), td = tasks.filter(x => x.status === 'done').length;
+      card(two, `งานดูแลวันนี้ <span class="small muted">ทำแล้ว ${td}/${tasks.length}</span>`, tasks.length ? `<div class="pt-bar"><i style="width:${(td / tasks.length * 100).toFixed(0)}%"></i></div><ul class="pt-list">${tasks.map(x => `<li><time>${esc(x.time)}</time><span><b>${esc(x.plan.task)}</b></span>${x.status === 'done' ? F.badge('ทำแล้ว', 'success') : x.status === 'overdue' ? F.badge('เลยเวลา', 'danger') : F.badge('รอทำ', 'muted')}</li>`).join('')}</ul>` : '<p class="muted">ไม่มีงานตามแผนวันนี้</p>')
+        .appendChild(U.h('<a class="small" href="#/care">ไปหน้าตารางการดูแล ›</a>'));
+      const recs = S.find('care_records', r => r.patientId === p.id && r.type !== 'task' && r.type !== 'meal').sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))).slice(0, 4);
+      if (recs.length) card(main, 'บันทึกล่าสุด', `<ul class="pt-list wide">${recs.map(r => `<li><time>${F.date(r.date).slice(0, 5)}<br>${esc(r.time || '')}</time><span><b>${esc(E.care.recTitle(r))}</b><small>${esc(E.care.recDetail(r))}</small></span>${F.statusBadge('careRecordType', r.type)}</li>`).join('')}</ul>`);
+    }
+    if (resident) {
+      const cg = C.caregiverNow(p.id);
+      card(side, 'ผู้ดูแลกะนี้', cg ? `<div class="pt-person">${U.avatar(cg)}<span><b>${esc(F.personName(cg))}</b><small>${esc(cg.position)}</small></span>${cg.phone ? `<a class="btn sm" href="tel:${esc(cg.phone)}" title="โทรหา">${ic('phone')}${esc(cg.phone)}</a>` : ''}</div>` : '<p class="muted">ยังไม่ได้มอบหมาย</p>');
+    }
+    card(side, 'ผู้ติดต่อฉุกเฉิน', p.emergencyName ? `<div class="pt-person">${U.avatar({ firstName: p.emergencyName })}<span><b>${esc(p.emergencyName)}</b>${p.primaryContact ? `<small>ผู้ติดต่อหลัก: ${esc(p.primaryContact)}</small>` : ''}</span>${p.emergencyPhone ? `<a class="btn sm" href="tel:${esc(p.emergencyPhone)}" title="โทรหา">${ic('phone')}${esc(p.emergencyPhone)}</a>` : ''}</div>` : '<p class="muted">ยังไม่ได้ระบุ</p>');
+    const ct = C.activeContract(p.id, 'residential') || C.activeContract(p.id, 'homecare'), pkg = ct ? S.get('packages', ct.packageId) : null;
+    const rows = [
+      resident && ['เข้าพักตั้งแต่', `${F.date(p.admitDate)} <span class="muted">(${F.int(F.daysBetween(p.admitDate, today))} วัน)</span>`],
+      ['แพ็กเกจ', pkg ? esc(pkg.name) : '<span class="muted">ไม่มีสัญญาที่มีผล</span>'],
+      A.can('revenue', 'view') && ct && ['ค่าบริการ/เดือน', `<b>${F.money(C.contractMonthly(ct))}</b> บาท`],
+      ct && ct.endDate && ['สัญญาสิ้นสุด', F.date(ct.endDate)],
+      p.dischargeDate && !resident && ['จำหน่ายออก', F.date(p.dischargeDate)],
+      ['PDPA', p.consent ? F.badge('ให้ความยินยอมแล้ว', 'success') : F.badge('ยังไม่ได้รับความยินยอม', 'warn')]
+    ].filter(Boolean);
+    card(side, 'การเข้าพักและสัญญา', `<dl class="pt-kv">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`);
+    const vis = S.find('homecare_visits', v => v.patientId === p.id && v.date >= today && C.ACTIVE_VISIT.includes(v.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).slice(0, 3);
+    if (vis.length) card(side, 'นัด Home Care ถัดไป', `<ul class="pt-list">${vis.map(v => `<li><time>${F.date(v.date).slice(0, 5)}</time><span><b>${esc(v.start)}–${esc(v.end)}</b><small>${esc((v.staffIds || []).map(id => F.personName(S.get('staff', id))).join(', '))}</small></span></li>`).join('')}</ul>`);
+    if (!main.children.length) { main.remove(); root.classList.add('solo'); }
+    el.appendChild(root);
+    if (health) S.audit('view_health', 'patients', p.id, `เปิดดูภาพรวมสุขภาพ ${F.personName(p)}`);
   }
 
   function infoTab(el, p) {
@@ -205,7 +271,7 @@
       <dt>รหัส (Patient ID)</dt><dd>${esc(p.code)}</dd>
       <dt>ชื่อ–นามสกุล</dt><dd>${esc(F.fullName(p))}</dd>
       <dt>เพศ / วันเกิด</dt><dd>${esc(F.labels.gender[p.gender] || '–')} · ${F.date(p.birthDate)} (อายุ ${F.age(p.birthDate)} ปี)</dd>
-      <dt>เลขประจำตัวประชาชน</dt><dd>${A.canSeeFullId() ? F.formatId(p.nationalId) : F.maskId(p.nationalId) + ' <span class="small muted">(ปกปิดตามสิทธิ์)</span>'}</dd>
+      <dt>เลขประจำตัวประชาชน</dt><dd><span id="nid">${F.maskId(p.nationalId)}</span> ${A.canSeeFullId() ? (p.nationalId ? `<button type="button" class="btn sm ghost" id="nid-show">${E.icon('eye')}แสดงเลขเต็ม</button>` : '') : '<span class="small muted">(ปกปิดตามสิทธิ์)</span>'}</dd>
       <dt>ที่อยู่</dt><dd>${esc(p.address || '–')}</dd>
       <dt>โทรศัพท์</dt><dd>${esc(p.phone || '–')}</dd>
       <dt>ผู้ติดต่อฉุกเฉิน</dt><dd>${esc(p.emergencyName || '–')} · ${esc(p.emergencyPhone || '')}</dd>
@@ -213,6 +279,11 @@
       <dt>ประเภทลูกค้า</dt><dd>${esc(F.labels.customerType[p.customerType] || '–')}</dd>
       <dt>ความยินยอม PDPA</dt><dd>${p.consent ? F.badge('ให้ความยินยอมแล้ว', 'success') + ' ' + F.date(p.consentDate) : F.badge('ยังไม่ได้รับความยินยอม', 'warn')}</dd>
       <dt>หมายเหตุ</dt><dd>${esc(p.note || '–')}</dd></dl></div>`));
+    const show = el.querySelector('#nid-show');
+    if (show) show.addEventListener('click', () => {          // เปิดดูเลขเต็มเมื่อจำเป็นเท่านั้น และบันทึกไว้ใน Audit Log
+      el.querySelector('#nid').textContent = F.formatId(p.nationalId); show.remove();
+      E.store.audit('view_id', 'patients', p.id, `เปิดดูเลขประจำตัวประชาชนเต็ม ${F.personName(p)}`);
+    });
   }
   function healthTab(el, p) {
     E.store.audit('view_health', 'patients', p.id, `เปิดดูข้อมูลสุขภาพ ${E.fmt.personName(p)}`);
@@ -227,7 +298,7 @@
       <dt>ข้อจำกัดด้านอาหาร</dt><dd>${esc(p.dietRestrictions || '–')}</dd>
       <dt>แพ้อาหาร</dt><dd>${p.foodAllergies ? E.fmt.badge(p.foodAllergies, 'danger') : '–'}</dd>
       <dt>การดูแลเฉพาะบุคคล</dt><dd>${esc(p.specialCare || '–')}</dd></dl></div>
-      <p class="small muted">บันทึกสัญญาณชีพ การดูแล และการให้ยา จะเพิ่มใน Phase 2 (เมนูระบบดูแลผู้สูงอายุ / ระบบยา)</p></div>`));
+      <p class="small muted">บันทึกสัญญาณชีพ การดูแล และการให้ยา ดูได้ที่แท็บ “ภาพรวม” และ “การดูแลและยา”</p></div>`));
   }
   function stayTab(el, p) {
     const S = E.store, F = E.fmt, C = E.calc;
@@ -280,7 +351,7 @@
     items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const shown = items.slice(0, 150);
     el.appendChild(E.ui.h(`<div class="card"><div class="alert-list">${shown.length ? shown.map(i => `<div class="alert-item"><span class="badge tone-${i.tone}" style="min-width:92px;text-align:center">${F.date(String(i.at).slice(0, 10))}${String(i.at).length > 10 && String(i.at).slice(11, 16) ? '<br>' + String(i.at).slice(11, 16) : ''}</span><div><b>${esc(i.t)}</b><div class="small muted">${esc(i.d)}</div></div></div>`).join('') : '<div class="empty">ยังไม่มีประวัติ</div>'}</div>
-      <div class="card-pad small muted">รวมการเข้าพัก สัญญา การดูแล (ยกเว้นบันทึกตามแผนและมื้ออาหารประจำ) ค่าสัญญาณชีพผิดปกติ การให้ยาที่ไม่สำเร็จ และงาน Home Care${items.length > 150 ? ` — แสดง 150 จาก ${items.length} รายการล่าสุด` : ''} · เหตุฉุกเฉินและใบแจ้งหนี้จะรวมเข้ามาใน Phase 3–4</div></div>`));
+      <div class="card-pad small muted">รวมการเข้าพัก สัญญา การดูแล (ยกเว้นบันทึกตามแผนและมื้ออาหารประจำ) ค่าสัญญาณชีพผิดปกติ การให้ยาที่ไม่สำเร็จ และงาน Home Care${items.length > 150 ? ` — แสดง 150 จาก ${items.length} รายการล่าสุด` : ''} · เหตุฉุกเฉินและใบแจ้งหนี้ดูได้ที่เมนูเหตุฉุกเฉินและรายรับ</div></div>`));
   }
   /* แท็บการดูแลและยา: สัญญาณชีพล่าสุด, ยาที่ใช้อยู่, บันทึกล่าสุด */
   function careTab(el, p) {

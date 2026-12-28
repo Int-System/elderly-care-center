@@ -224,7 +224,7 @@
     const S = E.store, F = E.fmt, C = E.calc;
     return [
       { key: 'code', label: 'เลขที่สัญญา' },
-      ...(withPatient ? [{ key: 'pt', label: 'ผู้สูงอายุ', render: c => { const p = S.get('patients', c.patientId); return p ? esc(F.personName(p)) + `<div class="small muted">${esc(p.code)}</div>` : '–'; }, sort: c => F.personName(S.get('patients', c.patientId)) },
+      ...(withPatient ? [{ key: 'pt', label: 'ผู้สูงอายุ', render: c => { const p = S.get('patients', c.patientId); return p ? `<span class="nowrap">${esc(F.personName(p))}</span><div class="small muted">${esc(p.code)}</div>` : '–'; }, sort: c => F.personName(S.get('patients', c.patientId)) },
         { key: 'br', label: 'สาขา', render: c => esc((S.get('branches', c.branchId) || {}).code || '–') }] : []),
       { key: 'line', label: 'สายธุรกิจ', render: c => esc(F.labels.businessLine[c.businessLine]) },
       { key: 'pkg', label: 'แพ็กเกจ', render: c => esc((S.get('packages', c.packageId) || {}).name || '–') },

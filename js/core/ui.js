@@ -219,6 +219,7 @@
           if (c.align === 'right') td.className = 'num';
           if (c.cls) td.className += ' ' + c.cls;
           td.innerHTML = c.render ? c.render(r) : esc(r[c.key] == null ? '–' : r[c.key]);
+          if (/^[A-Z]{2,5}-[\d-]+$/.test(td.textContent.trim()) || /^(name|patient|staff|supplier)/.test(c.key) && td.textContent.trim().length < 26) td.classList.add('nowrap');   // รหัสและชื่อไม่ตัดขึ้นบรรทัดใหม่
           tr.appendChild(td);
         });
         if (hasActions) {
@@ -459,15 +460,74 @@
     [/ยา|เวชภัณฑ์/, 'pill', 'rose'], [/สัญญาณชีพ|บันทึกการดูแล|การดูแล/, 'pulse', 'rose'], [/อุปกรณ์|ซ่อม/, 'stethoscope', 'sky'], [/อาหาร|มื้อ|วัตถุดิบ/, 'bowl', 'amber'],
     [/สินค้า|คลัง|สต็อก/, 'package', 'amber'], [/อนุมัติ|เอกสาร/, 'fileCheck', 'indigo'], [/คุณภาพ|ร้องเรียน|คะแนน/, 'award', 'amber'],
     [/Home Care|นอกสถานที่/, 'homeHeart', 'teal'], [/ชั่วโมง|เวลา/, 'clock', 'sky'], [/เตียง/, 'bed', 'teal'], [/พนักงาน|ผู้ดูแล|เวร|บุคลากร/, 'badge', 'blue'],
-    [/ผู้สูงอายุ|เข้าพัก|ลูกค้า|จำหน่ายออก|รับเข้า/, 'users', 'violet'], [/ศูนย์|สาขา/, 'building', 'teal'], [/ผู้ใช้|บัญชี/, 'user', 'slate'], [/โรงพยาบาล|ส่งต่อ/, 'hospital', 'sky']
+    [/ผู้สูงอายุ|เข้าพัก|ลูกค้า|จำหน่ายออก|รับเข้า/, 'users', 'violet'], [/ศูนย์|สาขา/, 'building', 'teal'], [/ผู้ใช้|บัญชี/, 'user', 'slate'], [/โรงพยาบาล|ส่งต่อ/, 'hospital', 'sky'],
+    [/สัญญา/, 'fileCheck', 'indigo'], [/ค้าง|เกินกำหนด|เลยเวลา/, 'alert', 'red'], [/ชำระ|มัดจำ|มูลค่า|บาท|เงิน/, 'coin', 'green'], [/อาคาร|ชั้น|ห้อง/, 'building', 'teal'], [/กำหนด|วัน|เดือน/, 'calendar', 'sky']
   ];
-  const kpiIcon = label => { const m = KPI_ICONS.find(k => k[0].test(label || '')); return m ? `<div class="kpi-ic ic-${m[2]}" aria-hidden="true">${E.icon(m[1])}</div>` : ''; };
+  const kpiIcon = label => { const m = KPI_ICONS.find(k => k[0].test(label || '')); const x = m || [0, 'chart', 'slate']; return `<div class="kpi-ic ic-${x[2]}" aria-hidden="true">${E.icon(x[1])}</div>`; };
   U.kpi = (label, value, hint, cls) => `<div class="card kpi ${cls || ''}">${kpiIcon(label)}<div class="label">${esc(label)}</div><div class="value">${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+  /* วงแหวนเปอร์เซ็นต์ */
+  U.ring = (pct, text) => {
+    const R = 34, len = 2 * Math.PI * R, v = Math.max(0, Math.min(100, Number(pct) || 0));
+    return `<span class="ring"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${R}"/>${v ? `<circle class="on" cx="42" cy="42" r="${R}" stroke-dasharray="${(len * v / 100).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 42 42)"/>` : ''}</svg><b>${text}</b></span>`;
+  };
   U.avatar = (p, cls) => {
     const name = p ? (p.firstName || p.displayName || '?') : '?';
     const img = p && (p.photo || p.image);
-    return `<span class="avatar ${cls || ''}">${img ? `<img src="${esc(img)}" alt="">` : esc(name.trim()[0] || '?')}</span>`;
+    let hue = 0; for (const ch of name + (p && p.lastName || '')) hue = (hue * 31 + ch.codePointAt(0)) >>> 0;   // สีคงที่ต่อคน
+    return `<span class="avatar av${hue % 8} ${cls || ''}">${img ? `<img src="${esc(img)}" alt="">` : esc(name.trim()[0] || '?')}</span>`;
   };
+
+  /* ---------- ช่องวันที่แสดงเป็น วว/ดด/ปปปป เสมอ ----------
+   * ช่อง date/month/datetime-local ของ Browser เรียงตามภาษาของ Browser (เช่น เดือน/วัน/ปี) — บนคอมพิวเตอร์ที่ใช้ Chrome/Edge
+   * จะวาดข้อความทับด้วยรูปแบบของระบบ พิมพ์ตัวเลข ววดดปปปป ได้ และยังใช้ปุ่มปฏิทินของ Browser เลือกวันได้เหมือนเดิม */
+  const DMY_OK = /Chrome\//.test(navigator.userAgent) && window.matchMedia && matchMedia('(pointer:fine)').matches;
+  const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  const valueProp = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  U.dmy = inp => {
+    if (!DMY_OK || inp.dataset.dmy != null || !/^(date|month|datetime-local)$/.test(inp.type)) return;
+    const month = inp.type === 'month', dt = inp.type === 'datetime-local', LEN = dt ? 12 : 8;
+    let buf = '';
+    const draw = () => {
+      const v = valueProp.get.call(inp), be = E.fmt.era() === 'be' ? 543 : 0;
+      inp.dataset.dmy = buf ? buf.padEnd(LEN, '_').replace(/(..)(..)(....)/, '$1/$2/$3').replace(/(.{10})(..)(..)$/, '$1 $2:$3')
+        : !v ? (month ? 'เลือกเดือน' : 'วว/ดด/ปปปป' + (dt ? ' ชช:นน' : '')) : month ? `${MONTHS[+v.slice(5, 7) - 1]} ${+v.slice(0, 4) + be}` : E.fmt.date(v.slice(0, 10)) + (dt ? ' ' + v.slice(11, 16) : '');
+      inp.classList.toggle('dmy-empty', !v && !buf);
+    };
+    Object.defineProperty(inp, 'value', { configurable: true, get() { return valueProp.get.call(inp); }, set(v) { valueProp.set.call(inp, v); buf = ''; draw(); } });
+    inp.classList.add('dmy'); draw();
+    const fire = () => { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+    inp.addEventListener('input', () => { buf = ''; draw(); }); inp.addEventListener('change', () => { buf = ''; draw(); });
+    inp.addEventListener('blur', () => { buf = ''; draw(); });
+    inp.addEventListener('keydown', e => {
+      if (inp.readOnly || inp.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^Arrow(Up|Down)$/.test(e.key) && inp.value) {        // ขึ้น/ลง = เลื่อนทีละวัน (ช่องเดือน = ทีละเดือน)
+        e.preventDefault(); const n = e.key === 'ArrowUp' ? 1 : -1, v = inp.value; let nv;
+        if (month) { const d = new Date(+v.slice(0, 4), +v.slice(5) - 1 + n, 1); nv = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; } else nv = E.fmt.addDays(v.slice(0, 10), n) + v.slice(10);
+        if ((inp.min && nv < inp.min) || (inp.max && nv > inp.max)) return;
+        valueProp.set.call(inp, nv); buf = ''; draw(); return fire();
+      }
+      if (/^Arrow/.test(e.key) || (month && e.key.length === 1 && e.key !== ' ')) return e.preventDefault();
+      if (month) return;
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault(); buf += e.key;
+        if (buf.length === LEN) {
+          let y = +buf.slice(4, 8); if (y > 2400) y -= 543;
+          const day = `${y}-${buf.slice(2, 4)}-${buf.slice(0, 2)}`, hh = buf.slice(8, 10), mm = buf.slice(10), iso = day + (dt ? `T${hh}:${mm}` : ''); buf = '';
+          const out = !E.fmt.isValidDate(day) || (dt && (hh > '23' || mm > '59')) || (inp.min && iso < inp.min) || (inp.max && iso > inp.max);
+          if (out) U.toast('วันที่ไม่ถูกต้องหรืออยู่นอกช่วงที่เลือกได้', 'error');
+          else { valueProp.set.call(inp, iso); draw(); return fire(); }
+        }
+        draw();
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        if (buf) { buf = buf.slice(0, -1); draw(); } else if (!inp.required && inp.value) { valueProp.set.call(inp, ''); draw(); fire(); }
+      }
+    });
+  };
+  if (DMY_OK) new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType !== 1) return;
+    if (n.matches('input')) U.dmy(n); else n.querySelectorAll('input[type=date],input[type=month],input[type=datetime-local]').forEach(U.dmy);
+  }))).observe(document.documentElement, { childList: true, subtree: true });
 
   /* ---------- เอกสารแนบ (เก็บเป็น data URL ใน LocalStorage — จำกัดขนาด) ---------- */
   U.attachmentsHtml = list => (list || []).length ? `<ul class="attach-list">${list.map(f => `<li><a href="${esc(f.data)}" download="${esc(f.name)}" target="_blank" rel="noopener">📎 ${esc(f.name)}</a> <span class="small muted">${Math.round((f.size || 0) / 1024)} KB</span></li>`).join('')}</ul>` : '<span class="muted">–</span>';

@@ -35,7 +35,9 @@
   };
   const palette = () => PALETTES[S().settings().f3dPalette] || PALETTES.vivid;
   const ROLE_OF = { 'พยาบาล': 'nurse', 'ผู้ช่วยพยาบาล': 'asst', 'ผู้ดูแลผู้สูงอายุ': 'care', 'ผู้จัดการสาขา': 'mgr', 'แม่บ้าน': 'house', 'พนักงานครัว': 'kitchen' };
-  const ROLE_INFO = { nurse: ['🩺', 'พยาบาล'], asst: ['💉', 'ผู้ช่วยพยาบาล'], care: ['🤝', 'ผู้ดูแลผู้สูงอายุ'], mgr: ['⭐', 'ผู้จัดการ'], house: ['🧹', 'แม่บ้าน'], kitchen: ['🍳', 'ครัว'], other: ['👤', 'อื่น ๆ'] };
+  const I = n => E.icon(n);   // ไอคอนเส้นชุดเดียวกับทั้งระบบ
+  const ROLE_INFO = { nurse: [I('stethoscope'), 'พยาบาล'], asst: [I('syringe'), 'ผู้ช่วยพยาบาล'], care: [I('hand'), 'ผู้ดูแลผู้สูงอายุ'], mgr: [I('award'), 'ผู้จัดการ'], house: [I('broom'), 'แม่บ้าน'], kitchen: [I('chef'), 'ครัว'], other: [I('user'), 'อื่น ๆ'] };
+  const FLAG_ICON = { vital: 'pulse', med_overdue: 'clock', med_due: 'pill', incident: 'warn', away: 'hospital' };
   const roleOf = pos => ROLE_OF[pos] || 'other';
   const hex = n => '#' + n.toString(16).padStart(6, '0');
   const pad = n => String(n).padStart(2, '0');
@@ -100,7 +102,7 @@
 
   function head(branches, buildings, floors) {
     const br = S().get('branches', st.branchId);
-    const h = U().h(`<div class="page-head"><div><h2>ผังศูนย์ 3D</h2><div class="sub">${esc(br.name)} · จำลองจากข้อมูลจริง: เตียง ผู้สูงอายุ และพนักงานที่ดูแลในกะนี้</div></div>
+    const h = U().h(`<div class="page-head f3d-head"><div><h2>ผังศูนย์ 3D</h2></div>${branches.length > 1 ? '' : `<span class="sub">${esc(br.name)}</span>`}<div class="spacer"></div>
       <div class="row">
         ${branches.length > 1 ? `<select class="f-br" style="width:auto" aria-label="สาขา">${branches.map(b => `<option value="${b.id}" ${b.id === st.branchId ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
         ${buildings.length > 1 ? `<select class="f-bd" style="width:auto" aria-label="อาคาร">${buildings.map(b => `<option value="${b.id}" ${b.id === st.buildingId ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
@@ -147,21 +149,29 @@
         <div class="seg" role="group" aria-label="มุมกล้อง">
           <button class="btn sm" data-cam="high">มุมสูง</button><button class="btn sm" data-cam="top">มองบน (2D)</button><button class="btn sm" data-cam="walk">เดินชม</button>
         </div>
-        <select class="f-pal" style="width:auto" aria-label="ชุดสี">${Object.keys(PALETTES).map(k => `<option value="${k}" ${PALETTES[k] === P ? 'selected' : ''}>🎨 ${esc(PALETTES[k].name)}</option>`).join('')}</select>
-        <select class="f-qual" style="width:auto" aria-label="คุณภาพการแสดงผล" title="ประหยัด = ปิดเงา ลดความละเอียด จำกัด 30 ภาพ/วินาที · อัตโนมัติ = สลับเป็นประหยัดเองเมื่อภาพกระตุก"><option value="auto">⚙ คุณภาพ: อัตโนมัติ</option><option value="high">⚙ คุณภาพ: สูง</option><option value="eco">⚙ คุณภาพ: ประหยัด</option></select>
-        <label class="chk"><input type="checkbox" class="f-mask"> ปกปิดชื่อ</label>
-        <label class="chk"><input type="checkbox" class="f-lbl" checked> ป้ายชื่อ</label>
-        <label class="chk" title="ระบายสีพื้นห้องตามจำนวนงานใน 1 ชม. ข้างหน้า + งานเลยเวลา + แจ้งเตือน"><input type="checkbox" class="f-load"> 🔥 ภาระงาน</label>
-        <button class="btn sm f-explode" hidden title="แยกชั้นออกจากกันให้มองเห็นทุกชั้น">🗂 แยกชั้น</button>
-        <select class="f-filter" style="width:auto" aria-label="ตัวกรอง"><option value="">ทุกเตียง</option><option value="available">เฉพาะเตียงว่าง</option><option value="alert">เฉพาะผู้มีแจ้งเตือน</option></select>
-        <select class="f-carer" style="width:auto" aria-label="ผู้ดูแล"><option value="">ผู้ดูแลทุกคน</option></select>
-        <select class="f-level" style="width:auto" aria-label="ระดับการดูแล"><option value="">ทุกระดับการดูแล</option>${levels.map(l => `<option>${esc(l)}</option>`).join('')}</select>
-        <input type="search" class="f-q" placeholder="ค้นหาชื่อผู้สูงอายุ แล้วกด Enter" style="width:230px" list="f3d-names">
+        <button class="btn sm f-explode" hidden title="แยกชั้นออกจากกันให้มองเห็นทุกชั้น">${I('layers')}แยกชั้น</button>
+        <div class="spacer"></div>
+        <label class="f3d-find">${I('search')}<input type="search" class="f-q" placeholder="ค้นหาชื่อผู้สูงอายุ" title="พิมพ์ชื่อแล้วกด Enter" aria-label="ค้นหาชื่อผู้สูงอายุ" list="f3d-names"></label>
+        <details class="f3d-opt"><summary class="btn sm">${I('sliders')}ตัวเลือก<span class="n" hidden></span></summary>
+          <div class="pop">
+            <h4>แสดงเฉพาะ</h4>
+            <label>เตียง<select class="f-filter"><option value="">ทุกเตียง</option><option value="available">เฉพาะเตียงว่าง</option><option value="alert">เฉพาะผู้มีแจ้งเตือน</option></select></label>
+            <label>ผู้ดูแล<select class="f-carer"><option value="">ผู้ดูแลทุกคน</option></select></label>
+            <label>ระดับการดูแล<select class="f-level"><option value="">ทุกระดับการดูแล</option>${levels.map(l => `<option>${esc(l)}</option>`).join('')}</select></label>
+            <button type="button" class="btn sm ghost f-clear" hidden>ล้างตัวกรอง</button>
+            <h4>การแสดงผล</h4>
+            <label class="chk"><input type="checkbox" class="f-lbl" checked> แสดงป้ายชื่อ</label>
+            <label class="chk"><input type="checkbox" class="f-mask"> ปกปิดชื่อ</label>
+            <label class="chk" title="ระบายสีพื้นห้องตามจำนวนงานใน 1 ชม. ข้างหน้า + งานเลยเวลา + แจ้งเตือน"><input type="checkbox" class="f-load"> ระบายสีตามภาระงาน</label>
+            <label>ชุดสี<select class="f-pal">${Object.keys(PALETTES).map(k => `<option value="${k}" ${PALETTES[k] === P ? 'selected' : ''}>${esc(PALETTES[k].name)}</option>`).join('')}</select></label>
+            <label title="ประหยัด = ปิดเงา ลดความละเอียด จำกัด 30 ภาพ/วินาที · อัตโนมัติ = สลับเป็นประหยัดเองเมื่อภาพกระตุก">คุณภาพ<select class="f-qual"><option value="auto">อัตโนมัติ</option><option value="high">สูง</option><option value="eco">ประหยัด</option></select></label>
+            <div class="small muted o-stat"></div>
+          </div></details>
         <datalist id="f3d-names"></datalist>
       </div>
       <div class="f3d-sim" hidden>
         <span class="badge tone-warn">โหมดจำลอง — ไม่บันทึกหรือเปลี่ยนข้อมูลจริง</span>
-        <input type="date" class="f-sdate" style="width:auto"><button class="btn sm f-play">⏸ หยุด</button>
+        <input type="date" class="f-sdate" style="width:auto"><button class="btn sm f-play"></button>
         <input type="range" class="f-slider" min="0" max="1439" step="1" style="flex:1;min-width:160px" aria-label="เวลา">
         <b class="f-stime">--:--</b>
         <select class="f-speed" style="width:auto" aria-label="ความเร็ว"><option value="1">1×</option><option value="10">10×</option><option value="60">60×</option></select>
@@ -170,21 +180,21 @@
       <div class="f3d-main">
         <div class="f3d-stage">
           <div class="f3d-hud"><div class="clock">--:--:--</div><div class="small mode"></div><div class="small upd"></div><div class="small emg" hidden></div><div class="small q"></div></div>
-          <details class="f3d-legend"><summary>คำอธิบายสี</summary>
+          <details class="f3d-legend"><summary>${I('palette')}คำอธิบายสี</summary>
             <div>${Object.keys(BED_COLORS).map(k => `<span><i style="background:${hex(BED_COLORS[k])}"></i>${esc(F().statusText('bedStatus', k))}</span>`).join('')}</div>
             <div>${Object.keys(ROLE_INFO).map(k => `<span><i class="p" style="background:${hex(P.roles[k].ring)}"></i>${ROLE_INFO[k][0]} ${esc(ROLE_INFO[k][1])}</span>`).join('')}</div>
             <div><span><i class="p" style="background:#fbbf24"></i>กำลังดูแล / เลือก</span><span><i class="p" style="background:#f97316"></i>งานเลยเวลา</span><span><i class="p" style="background:#ef4444"></i>แจ้งเตือน</span><span><i class="p" style="background:#22c55e"></i>ดูแลแล้ว</span></div>
-            <div class="lg-load">🔥 ภาระงาน: <span class="ramp"></span> น้อย → มาก</div>
+            <div class="lg-load">ภาระงาน: <span class="ramp"></span> น้อย → มาก</div>
           </details>
-          <details class="f3d-feed"><summary><b>⚡ เกิดอะไรขึ้นตอนนี้</b><span class="last"></span></summary><ul class="list"></ul></details>
+          <details class="f3d-feed"><summary><b>${I('bolt')}เกิดอะไรขึ้นตอนนี้</b><span class="last"></span></summary><ul class="list"></ul></details>
           <div class="f3d-tip" role="tooltip"></div>
           <canvas class="f3d-mini" title="แผนที่ย่อ — คลิกเพื่อย้ายกล้องไปจุดนั้น" aria-label="แผนที่ย่อ"></canvas>
-          <div class="f3d-tvbar" hidden><button class="btn sm f3d-tourbtn" title="กล้องพาชมทีละโซน และหยุดที่เตียงที่มีเหตุฉุกเฉิน/แจ้งเตือน/งานเลยเวลา">🎥<span class="tx"> พาทัวร์: เปิด</span></button><button class="btn sm f3d-snd" title="เสียงเตือนเบา ๆ เมื่อมีงานเลยเวลาหรือแจ้งเตือนใหม่">🔔<span class="tx"> เสียงเตือน: เปิด</span></button><button class="btn sm f3d-exit-tv" title="ออกจากโหมดจอแสดงผล">✕<span class="tx"> ออกจากโหมดจอแสดงผล</span></button></div>
+          <div class="f3d-tvbar" hidden><button class="btn sm f3d-tourbtn" title="กล้องพาชมทีละโซน และหยุดที่เตียงที่มีเหตุฉุกเฉิน/แจ้งเตือน/งานเลยเวลา">${I('video')}<span class="tx"> พาทัวร์: เปิด</span></button><button class="btn sm f3d-snd" title="เสียงเตือนเบา ๆ เมื่อมีงานเลยเวลาหรือแจ้งเตือนใหม่">${I('bell')}<span class="tx"> เสียงเตือน: เปิด</span></button><button class="btn sm f3d-exit-tv" title="ออกจากโหมดจอแสดงผล">✕<span class="tx"> ออกจากโหมดจอแสดงผล</span></button></div>
           <div class="f3d-ding" aria-live="polite"></div><div class="f3d-tour" hidden aria-live="polite"></div>
         </div>
         <aside class="f3d-panel card card-pad"></aside>
       </div>
-      <div class="f3d-tl card"><div class="tl-head"><b>🕒 งานที่กำลังจะมา</b><span class="small muted">ย้อน 30 นาที → ล่วงหน้า 2 ชม. · ตัวเลข = จำนวนราย · คลิกเพื่อไปที่เตียง</span>
+      <div class="f3d-tl card"><div class="tl-head"><b>${I('clock')}งานที่กำลังจะมา</b><span class="small muted">ย้อน 30 นาที → ล่วงหน้า 2 ชม. · ตัวเลข = จำนวนราย · คลิกเพื่อไปที่เตียง</span>
         <span class="tl-key small"><i class="k done"></i>ทำแล้ว <i class="k now"></i>ถึงเวลา <i class="k late"></i>เลยเวลา <i class="k"></i>กำลังจะมา</span></div><div class="tl-body"></div></div>
       <p class="small muted" style="margin-top:8px">ตำแหน่งพนักงานมาจาก <b>การยืนยัน "อยู่ที่เตียงนี้"</b> ล่าสุด หรือ <b>จำลองจากการมอบหมายงาน/ตารางยา/แผนการดูแล</b> — ไม่ใช่ GPS ภายในอาคาร ·
         Real-time ซิงก์ได้เฉพาะแท็บใน Browser เดียวกันบนเครื่องนี้ (ใช้งานหลายเครื่องต้องมี Backend + WebSocket)</p>`;
@@ -418,7 +428,7 @@
       const dg = new T.PlaneGeometry(3.6, 0.9); own.push(dg);
       const o = new T.Mesh(dg, decal('จุดรับผู้ป่วย', own)); o.rotation.set(-Math.PI / 2, 0, Math.PI / 2); o.position.set(bx - 1.2, -0.07, 0); g.add(o);
       g.add(mesh(geo.unit, mats.tile, b.minX - bx - 2.2, 0.05, 1.9, (b.minX + bx + 2.3) / 2, -0.1, 0, false));        // ทางเดินเข้าอาคาร
-      const sign = label('room', '🚑 จุดรับผู้ป่วย'); sign.position.set(bx, 2.2, -4.6); sign.userData.prio = 30; g.add(sign);
+      const sign = label('room', I('ambulance') + 'จุดรับผู้ป่วย'); sign.position.set(bx, 2.2, -4.6); sign.userData.prio = 30; g.add(sign);
     }
     const multiFloor = () => displayedFloorIds().length > 1;
     const floorGap = () => multiFloor() && st.explode !== false ? G.FLOOR_GAP * 2.3 : G.FLOOR_GAP;   // แยกชั้น = ห่างกันมากขึ้น มองเห็นชั้นล่าง
@@ -772,7 +782,7 @@
         shownBeds[bedId] = true;
         const od = (fl.overdue || []).length;
         const dot = fl.alert ? 'alert' : od ? 'late' : care ? 'care' : fl.doneRecent ? 'ok' : '';
-        const icons = (fl.icons || []).filter(i => canHealth || i[0] === 'incident').map(i => `<span title="${esc(i[2])}">${i[1]}</span>`).join('');
+        const icons = (fl.icons || []).filter(i => canHealth || i[0] === 'incident').map(i => `<span class="fi ${i[0]}" title="${esc(i[2])}">${I(FLAG_ICON[i[0]] || 'alert')}</span>`).join('');
         const ic = icons ? `<span class="ic">${icons}</span>` : '';
         const bar = c => `<span class="bar"><i style="width:${Math.round(c.progress * 100)}%"></i></span>`;
         let html, cls, prio;
@@ -783,8 +793,8 @@
         } else if (focus) {
           const cg = plan && plan.assignMap[p.id] ? S().get('staff', plan.assignMap[p.id]) : null;
           html = `<div class="nm"><i class="sd ${dot}"></i><b>${esc(nameOf(p))}</b>${ic}</div><span class="ln">ผู้ดูแล: ${cg ? esc(nameOf(cg)) : '<span class="late">ยังไม่มอบหมาย</span>'}</span>`
-            + (care ? `<span class="cr">กำลังดูแลโดย: ${esc(nameOf(care.staff))} — ${esc(care.task.activity)}</span>${bar(care)}`
-              : od ? '<span class="late">⏰ ยังไม่ได้ดูแล</span>' : fl.doneRecent ? '<span class="ok">✓ ดูแลแล้ว</span>' : '');
+            + (care ? `<span class="cr">กำลังดูแลโดย: ${esc(nameOf(care.staff))} — ${esc(actText(care.task))}</span>${bar(care)}`
+              : od ? '<span class="late">' + I('clock') + 'ยังไม่ได้ดูแล</span>' : fl.doneRecent ? '<span class="ok">✓ ดูแลแล้ว</span>' : '');
           cls = 'lbed card focus'; prio = 1000;
         } else if (care) {
           // กำลังดูแล: ป้ายบรรทัดเดียว (ไอคอน + วงแหวนเวลาเหนือหัวพนักงานบอกกิจกรรม/ความคืบหน้า · ชี้เมาส์ดูรายละเอียด)
@@ -807,7 +817,7 @@
         if (!show) return;
         const role = hex(roleColor(a.staff.position).ring), ri = ROLE_INFO[roleOf(a.staff.position)][0];
         const conf = pose && pose.task && pose.task.confirmed;
-        const act = pose ? (pose.state === 'work' ? pose.task.activity : pose.state === 'walk' ? 'กำลังเดิน' : 'ว่าง') : '';
+        const act = pose ? (pose.state === 'work' ? actText(pose.task) : pose.state === 'walk' ? 'กำลังเดิน' : 'ว่าง') : '';
         if (isSel) {
           setLabel(a.label, `<div class="nm"><span class="ri" style="background:${role}">${ri}</span><b>${esc(nameOf(a.staff))}</b></div><span class="ln">${esc(a.staff.position || '')} · ${esc(act)}${conf ? ' · ยืนยันแล้ว' : ''}</span>`);
           setCls(a.label, 'staff card'); a.label.userData.prio = 900;
@@ -821,7 +831,7 @@
         if (f.tag) {
           let occ = 0, od = 0, al = 0;
           f.beds.forEach(bi => { const fl = flags[bi.bed.id] || {}; if (fl.patient) occ++; od += (fl.overdue || []).length; if (fl.alert) al++; });
-          setLabel(f.tag, `<b>🏢 ${esc(f.L.floor.name)}</b><span class="mu">ผู้พัก ${occ}/${f.beds.length}</span>${od ? `<span class="late">⏰ ${od}</span>` : ''}${al ? `<span class="al">⚠ ${al}</span>` : ''}`);
+          setLabel(f.tag, `${I('building')}<b>${esc(f.L.floor.name)}</b><span class="mu">ผู้พัก ${occ}/${f.beds.length}</span>${od ? `<span class="late">${I('clock')}${od}</span>` : ''}${al ? `<span class="al">${I('warn')}${al}</span>` : ''}`);
           setCls(f.tag, 'ftag' + (f.fid === af ? ' on' : '') + (f.fid === v.floorFocus ? ' pinned' : ''));
           f.edge.visible = f.glowPlate.visible = f.fid === af;
         }
@@ -830,7 +840,7 @@
           ll.visible = show; ll.element.style.display = show ? '' : 'none';
           if (!show) return;
           const lv = x.score >= 3.5 ? 'hi' : x.score >= 2 ? 'mid' : x.score > 0 ? 'lo' : 'zero';
-          setLabel(ll, x.score > 0 ? `🔥 <b>${x.n}</b> งาน${x.od ? ` <span class="late">⏰${x.od}</span>` : ''}${x.al ? ` <span class="al">⚠${x.al}</span>` : ''}` : '✓ ไม่มีงานค้าง');
+          setLabel(ll, x.score > 0 ? `${I('flame')}<b>${x.n}</b> งาน${x.od ? ` <span class="late">${I('clock')}${x.od}</span>` : ''}${x.al ? ` <span class="al">${I('warn')}${x.al}</span>` : ''}` : '✓ ไม่มีงานค้าง');
           setCls(ll, 'rload ' + lv); ll.userData.prio = 450 + Math.min(300, Math.round(x.score * 40));
         });
       });
@@ -868,12 +878,19 @@
     }
     v.loadOf = roomId => { for (const f of floors) if (f.load[roomId]) return f.load[roomId]; return null; };
     const pv = new T.Vector3();
+    const overlays = ['.f3d-hud', '.f3d-feed', '.f3d-legend', '.f3d-mini'].map(x => $(x));
+    let ovRects = [], ovAt = 0;
     function declutter() {
       const W = stage.clientWidth, H = stage.clientHeight, items = [];
       const add = o => { if (o.visible && o.element.style.display !== 'none') items.push(o); };
       floors.forEach(f => { Object.values(f.bedLabels).forEach(add); f.extra.forEach(add); });
       Object.values(avatars).forEach(a => add(a.label));
-      const rects = [];
+      // กรอบที่ลอยทับผัง (นาฬิกา/เหตุการณ์/คำอธิบาย/แผนที่ย่อ) นับเป็นพื้นที่ไม่ว่าง ป้ายชื่อจะไม่ไปซ่อนครึ่ง ๆ อยู่ข้างใต้
+      if (performance.now() - ovAt > 400) {
+        ovAt = performance.now();
+        ovRects = overlays.filter(e => e.offsetWidth).map(e => [e.offsetLeft - 2, e.offsetTop - 2, e.offsetLeft + e.offsetWidth + 2, e.offsetTop + e.offsetHeight + 2]);
+      }
+      const rects = ovRects.slice();
       items.map(o => {
         pv.setFromMatrixPosition(o.matrixWorld).project(camera);
         if (!o.userData.w) { o.userData.w = o.element.offsetWidth; o.userData.h = o.element.offsetHeight; }
@@ -881,7 +898,8 @@
       }).sort((a, b) => b.p - a.p || a.z - b.z).forEach(it => {
         const u = it.o.userData, pad = u.hid ? 6 : 1;           // เผื่อระยะก่อนแสดงกลับ กันป้ายกระพริบ
         const r = [it.x - u.w / 2 - pad, it.y - u.h / 2 - pad, it.x + u.w / 2 + pad, it.y + u.h / 2 + pad];
-        const hit = it.p < 1000 && rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+        const over = q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1];
+        const hit = it.p < 1000 ? rects.some(over) : it.p > 1000 && ovRects.some(over);   // ป้ายเหตุฉุกเฉิน/รถ หลบเฉพาะกรอบที่ลอยทับ (แถบบนบอกเหตุฉุกเฉินอยู่แล้ว)
         if (!hit) rects.push(r);
         if (!!u.hid !== hit) { u.hid = hit; it.o.element.classList.toggle('hid', hit); }
       });
@@ -893,13 +911,12 @@
       const sf = v.shift ? (C().staffing([br.id], v.shift.date, v.shift.shift)[0] || {}) : {};
       const hc = C().f3dHomeCareOut(br.id, nowT());
       const hcNames = [...new Set(hc.flatMap(x => x.staffIds || []))].map(id => S().get('staff', id)).filter(Boolean).map(s => nameOf(s));
-      const html = `<div class="grid grid-kpi">
-        ${U().kpi('เตียงทั้งหมด', F().int(bs.total), `ว่าง ${bs.available} · ใช้งาน ${bs.occupied}`)}
-        ${U().kpi('อัตราการใช้เตียง', F().pct(bs.occupancyPct), 'ใช้งาน ÷ เตียงพร้อมให้บริการ', 'accent')}
-        ${U().kpi('พนักงานในกะ', F().int(plan ? plan.staff.length : 0), v.shift ? 'กะ' + F().statusText('shiftType', v.shift.shift) + ' ' + F().date(v.shift.date) : '')}
-        ${U().kpi('ผู้สูงอายุต่อผู้ดูแล', sf.ratio ? '1 : ' + Number(sf.ratio).toFixed(1) : '–', sf.limit ? `เกณฑ์ไม่เกิน 1 : ${sf.limit}${sf.ok === false ? ' · ไม่พอ' : ''}` : '', sf.ok === false ? 'warn' : '')}
-        ${U().kpi('ออกงาน Home Care', F().int(hcNames.length), hcNames.length ? hcNames.slice(0, 3).join(', ') + (hcNames.length > 3 ? ` +${hcNames.length - 3}` : '') : 'ไม่มีในขณะนี้')}
-      </div>`;
+      const item = (icon, label, value, hint, cls) => `<div class="${cls || ''}" ${hint ? `title="${esc(hint)}"` : ''}>${I(icon)}<span>${label}</span><b>${value}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+      const html = item('bed', 'เตียง', F().int(bs.total), `ว่าง ${bs.available} · ใช้งาน ${bs.occupied}`)
+        + item('chart', 'ใช้เตียง', F().pct(bs.occupancyPct), '')
+        + item('badge', 'พนักงานในกะ', F().int(plan ? plan.staff.length : 0), v.shift ? 'กะ' + F().statusText('shiftType', v.shift.shift) : '')
+        + item('users', 'ผู้สูงอายุต่อผู้ดูแล', sf.ratio ? '1 : ' + Number(sf.ratio).toFixed(1) : '–', sf.limit ? `เกณฑ์ 1 : ${sf.limit}${sf.ok === false ? ' · ไม่พอ' : ''}` : '', sf.ok === false ? 'warn' : '')
+        + item('homeHeart', 'ออกงาน Home Care', F().int(hcNames.length), hcNames.length ? hcNames.slice(0, 2).join(', ') + (hcNames.length > 2 ? ` +${hcNames.length - 2}` : '') : '');
       const box = $('.f3d-summary'); if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
     }
 
@@ -938,7 +955,7 @@
           <dt>สถานะ</dt><dd>${esc(F().statusText('patientStatus', p.status))}</dd>
           ${canHealth ? `<dt>ระดับการช่วยเหลือตัวเอง</dt><dd>${esc(p.careLevel || '–')}</dd>` : ''}
           <dt>ผู้ดูแลกะนี้</dt><dd>${cg ? `<a href="javascript:void 0" data-staff="${cg.id}">${esc(nameOf(cg))}</a>` : '<span class="late">ยังไม่มอบหมาย</span>'}</dd>
-          ${care ? `<dt>กำลังดูแล</dt><dd class="care">${esc(nameOf(care.staff))} — ${esc(care.task.activity)}</dd>` : ''}
+          ${care ? `<dt>กำลังดูแล</dt><dd class="care">${esc(nameOf(care.staff))} — ${esc(actText(care.task))}</dd>` : ''}
         </dl>`;
         if (canHealth) {
           const vt = C().f3dLatestVitals(p.id, t);
@@ -950,7 +967,7 @@
         }
         const al = (fl.icons || []).filter(i => canHealth || i[0] === 'incident');
         const od = canHealth ? (fl.overdue || []) : [];
-        h += `<h4>แจ้งเตือน</h4>${al.length || od.length ? `<ul class="small">${al.map(i => `<li>${i[1]} ${esc(i[2])}</li>`).join('')}${od.map(x => `<li class="late">ยังไม่ได้ดูแล: ${esc(x.activity)} (${hm(x.due)})</li>`).join('')}</ul>` : '<div class="muted small">ไม่มี</div>'}`;
+        h += `<h4>แจ้งเตือน</h4>${al.length || od.length ? `<ul class="small">${al.map(i => `<li class="fi ${i[0]}">${I(FLAG_ICON[i[0]] || 'alert')}${esc(i[2])}</li>`).join('')}${od.map(x => `<li class="late">ยังไม่ได้ดูแล: ${esc(x.activity)} (${hm(x.due)})</li>`).join('')}</ul>` : '<div class="muted small">ไม่มี</div>'}`;
         h += `<div class="row" style="margin-top:12px;flex-wrap:wrap;gap:6px">
           ${A().can('patients', 'view') ? `<button class="btn sm" data-go="#/patients/${p.id}">ข้อมูลผู้สูงอายุ</button>` : ''}
           ${A().can('care', 'view') ? '<button class="btn sm" data-go="#/care">บันทึกการดูแล</button>' : ''}</div>`;
@@ -959,7 +976,7 @@
       }
       if (st.mode === 'live' && (me && (me.staffId || A().isHQ() || A().role() === 'branch_manager'))) {
         const link = location.href.split('#')[0] + '#/facility3d/here/' + bedId;
-        h += `<div class="f3d-here"><button class="btn sm p-here">📍 อยู่ที่เตียงนี้</button>
+        h += `<div class="f3d-here"><button class="btn sm p-here">${I('pin')}อยู่ที่เตียงนี้</button>
           <div class="small muted" style="margin-top:6px">ลิงก์สำหรับทำ QR ประจำเตียง (พนักงานสแกนแล้วยืนยันตำแหน่งได้ทันที)</div>
           <div class="row" style="gap:4px"><input class="p-link small" readonly value="${esc(link)}"><button class="btn sm p-copy">คัดลอก</button></div></div>`;
       }
@@ -971,13 +988,13 @@
       const pids = plan ? Object.keys(plan.assignMap).filter(pid => plan.assignMap[pid] === staffId) : [];
       const next = C().f3dNextWork(segs, t);
       const conf = pose && pose.task && pose.task.confirmed;
-      const where = pose ? (pose.state === 'work' ? `${esc(pose.task.activity)}${pose.task.bedId ? ' · ' + esc(C().bedLabel(S().get('beds', pose.task.bedId))) : ''}` : pose.state === 'walk' ? 'กำลังเดิน' : pose.state === 'lift' ? 'ใช้ลิฟต์/บันได' : 'ว่าง (ที่จุดพักหรือข้างเตียง)') : 'ไม่อยู่ในผัง';
+      const where = pose ? (pose.state === 'work' ? `${esc(actText(pose.task))}${pose.task.bedId ? ' · ' + esc(C().bedLabel(S().get('beds', pose.task.bedId))) : ''}` : pose.state === 'walk' ? 'กำลังเดิน' : pose.state === 'lift' ? 'ใช้ลิฟต์/บันได' : 'ว่าง (ที่จุดพักหรือข้างเตียง)') : 'ไม่อยู่ในผัง';
       return `<div class="row"><h3>${esc(nameOf(s))}</h3><div class="spacer"></div><button class="btn sm ghost p-close" aria-label="ปิด">✕</button></div>
         <div class="small muted" style="margin-bottom:8px"><i class="dot" style="background:${hex(roleColor(s.position).ring)}"></i> ${ROLE_INFO[roleOf(s.position)][0]} ${esc(s.position || '')} · กะ${esc(F().statusText('shiftType', v.shift.shift))}</div>
         <dl class="kv"><dt>ตอนนี้</dt><dd>${where}</dd>
         <dt>ตำแหน่ง</dt><dd>${conf ? '<span class="ok">ยืนยันแล้ว (กด "อยู่ที่เตียงนี้")</span>' : 'โดยประมาณจากการมอบหมายงาน'}</dd>
-        <dt>งานถัดไป</dt><dd>${next ? `${hm(next.t0)} · ${esc(next.task.activity)}` : '–'}</dd></dl>
-        <button class="btn sm p-follow" style="margin:8px 0">${v.follow === staffId ? '■ เลิกติดตาม' : '🎥 ติดตาม'}</button>
+        <dt>งานถัดไป</dt><dd>${next ? `${hm(next.t0)} · ${esc(actText(next.task))}` : '–'}</dd></dl>
+        <button class="btn sm p-follow" style="margin:8px 0">${v.follow === staffId ? '■ เลิกติดตาม' : I('video') + 'ติดตาม'}</button>
         <h4>ผู้สูงอายุที่ดูแลกะนี้ (${pids.length})</h4>
         ${pids.length ? `<ul class="plist">${pids.map(pid => { const p = S().get('patients', pid); return p ? `<li><a href="javascript:void 0" data-bed="${p.bedId}">${esc(nameOf(p))}</a> <span class="small muted">${esc(p.bedId ? C().bedLabel(S().get('beds', p.bedId)) : '')}</span></li>` : ''; }).join('')}</ul>` : '<div class="small muted">ไม่มีการมอบหมาย (ทำงานตามหน้าที่ เช่น ให้ยา/ทำความสะอาด)</div>'}`;
     }
@@ -1087,6 +1104,11 @@
     });
     const bind = (cls, k) => { const x = $(cls); x.value = st[k]; x.addEventListener('change', () => { st[k] = x.value; v.flagsAt = 0; }); };
     bind('.f-filter', 'filter'); bind('.f-carer', 'carer'); bind('.f-level', 'level');
+    const opt = $('.f3d-opt'), optN = () => { const n = [st.filter, st.carer, st.level].filter(Boolean).length, b = opt.querySelector('.n'); b.textContent = n; b.hidden = !n; $('.f-clear').hidden = !n; };
+    opt.addEventListener('change', optN); optN();
+    $('.f-clear').addEventListener('click', () => { ['.f-filter', '.f-carer', '.f-level'].forEach(c => { const x = $(c); x.value = ''; x.dispatchEvent(new Event('change', { bubbles: true })); }); });
+    root.addEventListener('pointerdown', e => { if (opt.open && !opt.contains(e.target)) opt.open = false; });
+    opt.addEventListener('keydown', e => { if (e.key === 'Escape') { opt.open = false; opt.querySelector('summary').focus(); } });
     $('.f-q').addEventListener('keydown', e => {
       if (e.key !== 'Enter' || !plan) return;
       const q = e.target.value.trim().toLowerCase(); if (!q) return;
@@ -1099,8 +1121,8 @@
     sdate.value = st.simDate; speed.value = String(st.speed);
     sdate.addEventListener('change', () => { if (!sdate.value) return; const m = (st.simMs - new Date(st.simDate + 'T00:00:00').getTime()); st.simDate = sdate.value; st.simMs = new Date(st.simDate + 'T00:00:00').getTime() + Math.max(0, Math.min(m, 86399000)); v.flagsAt = 0; });
     slider.addEventListener('input', () => { st.simMs = new Date(st.simDate + 'T00:00:00').getTime() + Number(slider.value) * 60000; v.flagsAt = 0; });
-    play.addEventListener('click', () => { st.playing = !st.playing; play.textContent = st.playing ? '⏸ หยุด' : '▶ เล่น'; });
-    play.textContent = st.playing ? '⏸ หยุด' : '▶ เล่น';
+    play.addEventListener('click', () => { st.playing = !st.playing; play.innerHTML = st.playing ? I('pause') + 'หยุด' : I('play') + 'เล่น'; });
+    play.innerHTML = st.playing ? I('pause') + 'หยุด' : I('play') + 'เล่น';
     speed.addEventListener('change', () => { st.speed = Number(speed.value) || 1; });
 
     /* ---- ขนาด ---- */
@@ -1128,8 +1150,8 @@
     /* ================= ฟีเจอร์ชุดใหม่ ================= */
     // ข้อความกิจกรรม (ผู้ไม่มีสิทธิ์ข้อมูลสุขภาพ เห็นแค่ "ให้ยา" ไม่เห็นชื่อยา) + ไอคอนกิจกรรม
     const actText = task => !task ? '' : (!canHealth && task.kind === 'med') ? 'ให้ยา' : task.activity;
-    const ACT_ICON = [[/ความดัน|สัญญาณชีพ|วัด/, '❤️'], [/อาหาร/, '🍲'], [/พลิกตัว/, '🔄'], [/เช็ดตัว|อาบน้ำ/, '🛁'], [/พูดคุย|กิจกรรม/, '💬'], [/ตรวจเยี่ยม/, '🩺'], [/ทำความสะอาด/, '🧹']];
-    const actIcon = task => !task ? '🤝' : task.kind === 'med' ? '💊' : task.kind === 'presence' ? '📍' : task.roomId ? '🧹' : (ACT_ICON.find(x => x[0].test(task.activity || '')) || [0, '🤝'])[1];
+    const ACT_ICON = [[/ความดัน|สัญญาณชีพ|วัด/, 'pulse'], [/อาหาร/, 'bowl'], [/พลิกตัว/, 'refresh'], [/เช็ดตัว|อาบน้ำ/, 'bath'], [/พูดคุย|กิจกรรม/, 'chat'], [/ตรวจเยี่ยม/, 'stethoscope'], [/ทำความสะอาด/, 'broom']];
+    const actIcon = task => I(!task ? 'hand' : task.kind === 'med' ? 'pill' : task.kind === 'presence' ? 'pin' : task.roomId ? 'broom' : (ACT_ICON.find(x => x[0].test(task.activity || '')) || [0, 'hand'])[1]);
     const segIndex = (segs, t) => {
       if (!segs || !segs.length || t < segs[0].t0 || t >= segs[segs.length - 1].t1) return -1;
       let lo = 0, hi = segs.length - 1;
@@ -1205,12 +1227,12 @@
         const cg = p && plan && plan.assignMap[p.id] ? S().get('staff', plan.assignMap[p.id]) : null, care = caring[h.id];
         return `<b>${esc(C().bedLabel(b))}</b> <span class="mu">· ${esc(F().statusText('bedStatus', b.status))}</span>`
           + (p ? `<div>${esc(nameOf(p))}${p.careLevel && canHealth ? ` <span class="mu">· ${esc(p.careLevel)}</span>` : ''}</div><div class="mu">ผู้ดูแล: ${cg ? esc(nameOf(cg)) : 'ยังไม่มอบหมาย'}</div>` : '')
-          + (care ? `<div class="hl">${actIcon(care.task)} ${esc(nameOf(care.staff))} — ${esc(actText(care.task))}</div>` : (fl.overdue || []).length ? '<div class="late">⏰ ยังไม่ได้ดูแล</div>' : '')
+          + (care ? `<div class="hl">${actIcon(care.task)} ${esc(nameOf(care.staff))} — ${esc(actText(care.task))}</div>` : (fl.overdue || []).length ? '<div class="late">' + I('clock') + 'ยังไม่ได้ดูแล</div>' : '')
           + '<div class="mu sm">คลิกเพื่อดูรายละเอียด</div>';
       }
       const a = avatars[h.id]; if (!a) return '';
       const pose = poses[h.id];
-      const act = pose ? (pose.state === 'work' ? `${actIcon(pose.task)} ${esc(actText(pose.task))}` : pose.state === 'walk' ? '🚶 กำลังเดิน' : '☕ ว่าง / จุดพัก') : '';
+      const act = pose ? (pose.state === 'work' ? `${actIcon(pose.task)} ${esc(actText(pose.task))}` : pose.state === 'walk' ? I('walk') + 'กำลังเดิน' : I('coffee') + 'ว่าง / จุดพัก') : '';
       const nx = plan ? C().f3dNextWork(plan.timelines[h.id], t) : null;
       return `<b>${esc(nameOf(a.staff))}</b><div class="mu">${esc(a.staff.position || '')}</div><div class="hl">${act}</div>`
         + (nx ? `<div class="mu">ถัดไป ${hm(nx.t0)} · ${actIcon(nx.task)} ${esc(actText(nx.task))}</div>` : '') + '<div class="mu sm">คลิกเพื่อดู/ติดตาม</div>';
@@ -1342,7 +1364,7 @@
       routeGrp.position.y = y + 0.03;
       pin.position.set(r.target.pos.x, y, r.target.pos.z);
       const tk = r.target.task, bed = tk && tk.bedId ? S().get('beds', tk.bedId) : null;
-      const what = r.target.kind === 'idle' ? '☕ กลับจุดพัก' : r.target.kind === 'lift' ? '🛗 ไปลิฟต์' : actIcon(tk) + (bed ? ' ' + esc(C().bedLabel(bed)) : '');
+      const what = r.target.kind === 'idle' ? I('coffee') + 'กลับจุดพัก' : r.target.kind === 'lift' ? I('lift') + 'ไปลิฟต์' : actIcon(tk) + (bed ? ' ' + esc(C().bedLabel(bed)) : '');
       setLabel(pinLb, `${what} · ถึง ~${hm(r.target.t0)}`); setCls(pinLb, 'pin' + (r.target.kind ? ' soft' : ''));
     }
 
@@ -1394,7 +1416,7 @@
           const key = actIcon(pose.task) + '|' + Math.round((pose.progress || 0) * 40);
           if (key !== a.actKey) {
             a.actKey = key; a.act.element.style.setProperty('--p', Math.round((pose.progress || 0) * 100));
-            a.act.element.firstChild.textContent = actIcon(pose.task); a.act.element.title = actText(pose.task);
+            a.act.element.firstChild.innerHTML = actIcon(pose.task); a.act.element.title = actText(pose.task);
           }
         }
         if (!a.visible) return;
@@ -1566,9 +1588,9 @@
         const pz = poses[s.id], ri = ROLE_INFO[roleOf(s.position)];
         const tk = (plan.tasks[s.id] || []).filter(x => x.kind !== 'presence');
         const left = tk.filter(x => !doneBy(x, t) && x.t + x.dur * 60000 > t).length, late = tk.filter(x => !doneBy(x, t) && x.due != null && t > x.due + 60 * 60000).length;
-        const stt = !pz ? ['off', 'ไม่อยู่ในผังตอนนี้'] : pz.state === 'work' ? ['work', `${actIcon(pz.task)} ${actText(pz.task)}`] : pz.state === 'walk' ? ['walk', '🚶 กำลังเดิน'] : pz.state === 'lift' ? ['walk', '🛗 ลิฟต์/บันได'] : ['idle', '☕ ว่าง'];
+        const stt = !pz ? ['off', 'ไม่อยู่ในผังตอนนี้'] : pz.state === 'work' ? ['work', actIcon(pz.task) + esc(actText(pz.task))] : pz.state === 'walk' ? ['walk', I('walk') + 'กำลังเดิน'] : pz.state === 'lift' ? ['walk', I('lift') + 'ลิฟต์/บันได'] : ['idle', I('coffee') + 'ว่าง'];
         return `<li data-staff="${s.id}" class="${v.follow === s.id ? 'on' : ''}"><span class="ri" style="background:${hex(roleColor(s.position).ring)}">${ri[0]}</span>
-          <span class="nm"><b>${esc(nameOf(s))}</b><small class="st ${stt[0]}">${esc(stt[1])}</small></span>
+          <span class="nm"><b>${esc(nameOf(s))}</b><small class="st ${stt[0]}">${stt[1]}</small></span>
           <span class="ct">${late ? `<i class="late" title="งานเลยเวลา">${late}</i>` : ''}<i title="งานที่เหลือในกะ">${left}</i></span></li>`;
       }).join('');
       return `<div class="row"><h3>พนักงานในกะ (${plan.staff.length})</h3></div>
@@ -1579,8 +1601,8 @@
     function hotRooms() {
       if (!st.load) return '';
       const all = floors.flatMap(f => Object.values(f.load)).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
-      return `<h4 style="margin-top:12px">🔥 ห้องที่งานหนักสุดตอนนี้</h4>` + (all.length ? `<ul class="f3d-hot">${all.map(x => {
-        const bid = (x.room.beds[0] || {}).bed; return `<li><a href="javascript:void 0" ${bid ? `data-bed="${bid.id}"` : ''}>${esc(x.room.room.name)}</a><span>${x.n} งาน${x.od ? ` · <b class="late">⏰${x.od}</b>` : ''}${x.al ? ` · <b class="late">⚠${x.al}</b>` : ''}</span></li>`; }).join('')}</ul>` : '<div class="small muted">ไม่มีงานค้างใน 1 ชม. ข้างหน้า</div>');
+      return `<h4 style="margin-top:12px">${I('flame')}ห้องที่งานหนักสุดตอนนี้</h4>` + (all.length ? `<ul class="f3d-hot">${all.map(x => {
+        const bid = (x.room.beds[0] || {}).bed; return `<li><a href="javascript:void 0" ${bid ? `data-bed="${bid.id}"` : ''}>${esc(x.room.room.name)}</a><span>${x.n} งาน${x.od ? ` · <b class="late">${I('clock')}${x.od}</b>` : ''}${x.al ? ` · <b class="late">${I('warn')}${x.al}</b>` : ''}</span></li>`; }).join('')}</ul>` : '<div class="small muted">ไม่มีงานค้างใน 1 ชม. ข้างหน้า</div>');
     }
     panel.addEventListener('click', e => {
       const li = e.target.closest('.f3d-crew li[data-staff]'); if (!li) return;
@@ -1589,7 +1611,7 @@
 
     /* ---- 3) แถบเวลา: ย้อน 30 นาที → ล่วงหน้า 2 ชม. (ยา · การดูแล · อาหาร) ---- */
     const tl = $('.f3d-tl'), tlBody = $('.f3d-tl .tl-body');
-    const LANES = [['med', '💊', 'ยา'], ['care', '🩺', 'การดูแล'], ['meal', '🍲', 'อาหาร']];
+    const LANES = [['med', I('pill'), 'ยา'], ['care', I('stethoscope'), 'การดูแล'], ['meal', I('bowl'), 'อาหาร']];
     function updateTimeline(t) {
       if (!plan) return;
       const from = t - 30 * 60000, to = t + 120 * 60000, span = to - from, pct = x => ((x - from) / span * 100).toFixed(2) + '%';
@@ -1682,7 +1704,7 @@
       const fresh = [...cur.keys()].filter(k => !sndPrev.has(k)); sndPrev = cur;
       if (!fresh.length) return;
       const kind = fresh.some(k => cur.get(k) === 'alert') ? 'alert' : 'overdue', nowMs = Date.now();
-      ding.textContent = `🔔 ${kind === 'alert' ? 'แจ้งเตือนใหม่' : 'งานเลยเวลาใหม่'} ${fresh.length} รายการ`;
+      ding.innerHTML = `${I('bell')}${kind === 'alert' ? 'แจ้งเตือนใหม่' : 'งานเลยเวลาใหม่'} ${fresh.length} รายการ`;
       ding.className = 'f3d-ding on ' + kind; dingT = nowMs;
       setTimeout(() => { if (Date.now() - dingT >= 5900) ding.className = 'f3d-ding'; }, 6000);
       let played = false;
@@ -1690,7 +1712,7 @@
       v.soundLog.push({ at: t, kind, n: fresh.length, played, muted: !st.sound });
     }
     const snd = $('.f3d-snd');
-    const sndBtn = () => { snd.innerHTML = st.sound ? '🔔<span class="tx"> เสียงเตือน: เปิด</span>' : '🔕<span class="tx"> เสียงเตือน: ปิด</span>'; snd.classList.toggle('primary', !!st.sound); };
+    const sndBtn = () => { snd.innerHTML = st.sound ? I('bell') + '<span class="tx"> เสียงเตือน: เปิด</span>' : I('bellOff') + '<span class="tx"> เสียงเตือน: ปิด</span>'; snd.classList.toggle('primary', !!st.sound); };
     snd.addEventListener('click', () => { st.sound = !st.sound; if (st.sound) { audio(); chime('overdue'); } sndBtn(); });
     v.resetAlerts = () => { sndPrev = new Map(); sndAt = 0; };   // สำหรับชุดทดสอบ: ถือว่าทุกรายการตอนนี้ "ใหม่"
 
@@ -1717,7 +1739,7 @@
         const beam = new T.Mesh(geo.beam, mats.beam); beam.renderOrder = 3; beam.userData.bedId = id; grp.add(beam);
         const core = new T.Mesh(geo.cyl, mats.beamCore); core.scale.set(0.1, 16, 0.1); core.position.y = 8; grp.add(core);
         const ring = new T.Mesh(geo.beamRing, mats.beamRing); ring.position.y = 0.03; ring.renderOrder = 3; grp.add(ring);
-        const lb = label('beacon', `🚨 เหตุฉุกเฉิน · ${esc(roomName(ab))}`); lb.position.y = 2.9; lb.element.dataset.bed = id; lb.userData.prio = 1200; grp.add(lb);
+        const lb = label('beacon', `${I('siren')}เหตุฉุกเฉิน · ${esc(roomName(ab))}`); lb.position.y = 2.9; lb.element.dataset.bed = id; lb.userData.prio = 1200; grp.add(lb);
         ab.floor.group.add(grp); ab.floor.extra.push(lb);
         beacons[id] = { grp, ring, lb, f: ab.floor, at: performance.now() };
         if (st.mode === 'tv' && tour && v.beaconsSeen && !v.beaconsSeen.has(id)) tourJump({ type: 'bed', id, why: 'emg' });   // เหตุใหม่ระหว่างพาทัวร์ → ไปที่เตียงทันที
@@ -1725,7 +1747,7 @@
       Object.keys(beacons).forEach(id => {
         const b = beacons[id], away = isAway(id), em = away && flags[id].patient ? C().f3dAwayEmergency(flags[id].patient.id) : null;
         b.away = away; b.grp.children.forEach(o => { if (o !== b.lb) o.visible = !away; });
-        setLabel(b.lb, away ? `🏥 ส่งต่อ รพ. แล้ว · ${hm(Date.parse(em.vehicle.departedAt))}` : `🚨 เหตุฉุกเฉิน · ${esc(roomName(allBeds[id]))}`);
+        setLabel(b.lb, away ? `${I('hospital')}ส่งต่อ รพ. แล้ว · ${hm(Date.parse(em.vehicle.departedAt))}` : `${I('siren')}เหตุฉุกเฉิน · ${esc(roomName(allBeds[id]))}`);
         setCls(b.lb, away ? 'beacon gone' : 'beacon'); b.lb.userData.prio = away ? 700 : 1200;
       });
       v.beaconsSeen = new Set(Object.keys(beacons));
@@ -1756,12 +1778,12 @@
     }
     function tourCaption(sp) {
       const n = `${tour.i + 1}/${tour.stops.length}`;
-      if (sp.type === 'overview') return `🎥 พาทัวร์ ${n} · ภาพรวมทั้งศูนย์`;
-      if (sp.type === 'zone') { const f = floors.find(x => x.fid === sp.fid), a = sp.rooms[0].room.name, b = sp.rooms[sp.rooms.length - 1].room.name; return `🎥 พาทัวร์ ${n} · ${esc(f ? f.L.floor.name : '')} · ${esc(a)}${a !== b ? '–' + esc(b.replace(/^ห้อง\s*/, '')) : ''}`; }
-      if (sp.type === 'veh') { const vh = vehicles[sp.id]; return `🎥 พาทัวร์ ${n} · <b class="emg">${vh ? vh.lb.element.textContent : '🚑 รถรับส่ง'}</b>`; }
+      if (sp.type === 'overview') return `${I('video')}พาทัวร์ ${n} · ภาพรวมทั้งศูนย์`;
+      if (sp.type === 'zone') { const f = floors.find(x => x.fid === sp.fid), a = sp.rooms[0].room.name, b = sp.rooms[sp.rooms.length - 1].room.name; return `${I('video')}พาทัวร์ ${n} · ${esc(f ? f.L.floor.name : '')} · ${esc(a)}${a !== b ? '–' + esc(b.replace(/^ห้อง\s*/, '')) : ''}`; }
+      if (sp.type === 'veh') { const vh = vehicles[sp.id]; return `${I('video')}พาทัวร์ ${n} · <b class="emg">${vh ? vh.lb.element.textContent : 'รถรับส่ง'}</b>`; }
       const ab = allBeds[sp.id], where = ab ? `${esc(ab.floor.L.floor.name)} · ${esc(roomName(ab))}` : '';
-      const why = sp.why === 'emg' ? '<b class="emg">🚨 เหตุฉุกเฉิน</b>' : sp.why === 'alert' ? '<b class="al">⚠ แจ้งเตือน</b>' : `<b class="late">⏰ งานเลยเวลา ${sp.od || ''} รายการ</b>`;
-      return `🎥 พาทัวร์ ${n} · ${why} · ${where}`;
+      const why = sp.why === 'emg' ? '<b class="emg">เหตุฉุกเฉิน</b>' : sp.why === 'alert' ? '<b class="al">แจ้งเตือน</b>' : `<b class="late">งานเลยเวลา ${sp.od || ''} รายการ</b>`;
+      return `${I('video')}พาทัวร์ ${n} · ${why} · ${where}`;
     }
     function tourGo(sp, now) {
       if (sp.type === 'overview') { v.focus = null; preset('high', true); }
@@ -1804,7 +1826,7 @@
     function tourPause() {
       if (!tour) return;
       tour.paused = performance.now() + 30000;
-      tourEl.innerHTML = '⏸ พักทัวร์ชั่วคราว — กลับมาพาชมต่อใน 30 วินาที'; tourEl.hidden = false; tourEl.className = 'f3d-tour';
+      tourEl.innerHTML = I('pause') + 'พักทัวร์ชั่วคราว — กลับมาพาชมต่อใน 30 วินาที'; tourEl.hidden = false; tourEl.className = 'f3d-tour';
     }
     function tourTick(now) {
       controls.autoRotate = st.mode === 'tv' && !v.tween && !(tour && tour.paused > now);
@@ -1814,7 +1836,7 @@
       if (tour.paused) { tour.paused = 0; tour.until = 0; }
       if (now >= tour.until && !v.tween) tourNext(now);
     }
-    const tourBtnText = () => { tourBtn.innerHTML = st.tour ? '🎥<span class="tx"> พาทัวร์: เปิด</span>' : '🎥<span class="tx"> พาทัวร์: ปิด</span>'; tourBtn.classList.toggle('primary', !!st.tour); };
+    const tourBtnText = () => { tourBtn.innerHTML = st.tour ? I('video') + '<span class="tx"> พาทัวร์: เปิด</span>' : I('video') + '<span class="tx"> พาทัวร์: ปิด</span>'; tourBtn.classList.toggle('primary', !!st.tour); };
     tourBtn.addEventListener('click', () => { st.tour = !st.tour; v.focus = null; tourReset(); if (!st.tour) preset('high', true); });
 
     /* ---- 3) คุณภาพการแสดงผล: สูง / ประหยัด / อัตโนมัติ (สลับเป็นประหยัดเองเมื่อภาพกระตุก) ---- */
@@ -1839,7 +1861,7 @@
       v.fps = fps;
       if (qPref() !== 'auto' || qAuto !== 'high') return;
       slowWin = fps < 30 ? slowWin + 1 : 0;
-      if (slowWin >= 2) { qAuto = 'eco'; applyQuality(); U().toast('ภาพกระตุก — สลับเป็นคุณภาพประหยัดอัตโนมัติ (เปลี่ยนได้ที่ ⚙ คุณภาพ)', 'warn'); }
+      if (slowWin >= 2) { qAuto = 'eco'; applyQuality(); U().toast('ภาพกระตุก — สลับเป็นคุณภาพประหยัดอัตโนมัติ (เปลี่ยนได้ที่ ตัวเลือก › คุณภาพ)', 'warn'); }
     }
     qSel.addEventListener('change', () => { if (qSel.value === 'auto') qAuto = weak ? 'eco' : 'high'; S().saveSettings({ f3dQuality: qSel.value }, { audit: false }); applyQuality(); });
     applyQuality();
@@ -1853,10 +1875,11 @@
     function hudExtra() {
       const em = S().all('emergencies').filter(e => e.branchId === br.id && e.status !== 'closed' && e.place !== 'homecare'), here = Object.keys(beacons).length;
       const el = $('.f3d-hud .emg'); el.hidden = !em.length;
-      if (em.length) { const html = `<b>🚨 เหตุฉุกเฉินยังไม่ปิด ${em.length} ราย</b>${em.length > here ? ` <span>(ในผังนี้ ${here})</span>` : ''}${here ? ' <u>ดูที่เตียง ›</u>' : ''}`; if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }
+      if (em.length) { const html = `<b>${I('siren')}เหตุฉุกเฉินยังไม่ปิด ${em.length} ราย</b>${em.length > here ? ` <span>(ในผังนี้ ${here})</span>` : ''}${here ? ' <u>ดูที่เตียง ›</u>' : ''}`; if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }
       el.classList.toggle('go', !!here);
       const q = qPref();
-      $('.f3d-hud .q').textContent = `⚙ ${qEff === 'eco' ? 'ประหยัด' : 'สูง'}${q === 'auto' ? ' (อัตโนมัติ)' : ''}${v.fps ? ' · ' + v.fps + ' ภาพ/วินาที' : ''}`;
+      const qt = $('.f3d-hud .q').textContent = `คุณภาพภาพ: ${qEff === 'eco' ? 'ประหยัด' : 'สูง'}${q === 'auto' ? ' (อัตโนมัติ)' : ''}${v.fps ? ' · ' + v.fps + ' ภาพ/วินาที' : ''}`;
+      $('.o-stat').textContent = `${qt} · ${$('.f3d-hud .upd').textContent}`;
     }
 
     /* ================= รอบ 6: รถพยาบาล/รถกู้ภัยมารับผู้ป่วย (ขยับตามสถานะที่บันทึกในเมนูเหตุฉุกเฉิน) ================= */
@@ -1865,12 +1888,12 @@
     mats.glass = M(0x1e293b, { roughness: 0.25, metalness: 0.3 });
     mats.siren = new T.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false }); mats.siren2 = new T.MeshBasicMaterial({ color: 0x3b82f6, toneMapped: false });
     const VEH = {                                   // ประเภทการเดินทาง → สีรถ / ชุดเจ้าหน้าที่
-      'รถพยาบาลของโรงพยาบาล': { name: 'รถพยาบาล', body: 0xf8fafc, stripe: 0xdc2626, crew: 0x0f766e, icon: '🚑' },
-      'สายด่วน 1669': { name: 'รถกู้ภัย 1669', body: 0xf97316, stripe: 0xffffff, crew: 0xea580c, icon: '🚑' },
-      'รถของศูนย์': { name: 'รถของศูนย์', body: P.cap, stripe: 0xffffff, crew: P.cap, icon: '🚐' },
-      'รถญาติ': { name: 'รถญาติ', body: 0x60a5fa, stripe: 0x60a5fa, crew: 0, icon: '🚗', family: true }
+      'รถพยาบาลของโรงพยาบาล': { name: 'รถพยาบาล', body: 0xf8fafc, stripe: 0xdc2626, crew: 0x0f766e, icon: 'ambulance' },
+      'สายด่วน 1669': { name: 'รถกู้ภัย 1669', body: 0xf97316, stripe: 0xffffff, crew: 0xea580c, icon: 'ambulance' },
+      'รถของศูนย์': { name: 'รถของศูนย์', body: P.cap, stripe: 0xffffff, crew: P.cap, icon: 'truck' },
+      'รถญาติ': { name: 'รถญาติ', body: 0x60a5fa, stripe: 0x60a5fa, crew: 0, icon: 'car', family: true }
     };
-    const vehInfo = type => VEH[type] || { name: type || 'รถรับส่ง', body: 0xf1f5f9, stripe: 0x64748b, crew: 0x475569, icon: '🚐' };
+    const vehInfo = type => VEH[type] || { name: type || 'รถรับส่ง', body: 0xf1f5f9, stripe: 0x64748b, crew: 0x475569, icon: 'truck' };
     const ROAD_IN = 25000, PARK = 7000, LEAVE = 18000, DOORS = 1500;
     const vehicles = {};                            // emergencyId → {...}
     const awayBeds = () => Object.keys(flags).filter(id => (flags[id].icons || []).some(i => i[0] === 'away'));
@@ -1887,7 +1910,7 @@
         vMesh(grp, body, 2.0, 1.95, 3.5, 0, 1.3, -0.55); vMesh(grp, body, 2.0, 1.4, 1.35, 0, 1.0, 1.85);
         vMesh(grp, mats.glass, 1.9, 0.62, 0.06, 0, 1.38, 2.53); [-1.01, 1.01].forEach(x => vMesh(grp, mats.glass, 0.04, 0.55, 0.9, x, 1.4, 1.85));
         vMesh(grp, stripe, 2.03, 0.26, 3.52, 0, 1.15, -0.55); vMesh(grp, stripe, 2.03, 0.2, 1.37, 0, 0.75, 1.85);
-        if (info.icon === '🚑') { const red = roleMat('vcross', 0xdc2626); [[0.7, 0.18], [0.18, 0.7]].forEach(([w, h]) => vMesh(grp, red, w, h, 0.03, 0, 1.75, -2.31)); vMesh(grp, red, 0.03, 0.18, 0.7, 1.015, 1.75, -0.6); vMesh(grp, red, 0.03, 0.7, 0.18, 1.015, 1.75, -0.6); }
+        if (info.icon === 'ambulance') { const red = roleMat('vcross', 0xdc2626); [[0.7, 0.18], [0.18, 0.7]].forEach(([w, h]) => vMesh(grp, red, w, h, 0.03, 0, 1.75, -2.31)); vMesh(grp, red, 0.03, 0.18, 0.7, 1.015, 1.75, -0.6); vMesh(grp, red, 0.03, 0.7, 0.18, 1.015, 1.75, -0.6); }
         lights = [vMesh(grp, mats.siren, 0.55, 0.18, 0.32, -0.32, 2.36, 0.8), vMesh(grp, mats.siren2, 0.55, 0.18, 0.32, 0.32, 2.36, 0.8)];
         vMesh(grp, mats.dark, 0.03, 1.5, 0.03, 0, 1.25, -2.31);                     // แนวประตูท้าย
       }
@@ -1965,9 +1988,9 @@
         }
         const x = vehicles[id]; x.em = w.em; x.t = { c: Date.parse(vh.calledAt), a: Date.parse(vh.arrivedAt), d: Date.parse(vh.departedAt) };
         const mins = ms => Math.max(0, Math.round(ms / 60000));
-        const html = w.stage === 'called' ? `${x.info.icon} ${esc(x.info.name)} กำลังมา · เรียกเมื่อ ${mins(t - x.t.c)} นาทีที่แล้ว`
-          : w.stage === 'arrived' ? `${x.info.icon} ${esc(x.info.name)} ถึงแล้ว ${hm(x.t.a)} · ใช้เวลา ${mins(x.t.a - x.t.c)} นาที`
-            : `${x.info.icon} ${esc(x.info.name)} · กำลังไป ${esc((S().get('hospitals', w.em.hospitalId) || {}).name || 'โรงพยาบาล')}`;
+        const html = w.stage === 'called' ? `${I(x.info.icon)}${esc(x.info.name)} กำลังมา · เรียกเมื่อ ${mins(t - x.t.c)} นาทีที่แล้ว`
+          : w.stage === 'arrived' ? `${I(x.info.icon)}${esc(x.info.name)} ถึงแล้ว ${hm(x.t.a)} · ใช้เวลา ${mins(x.t.a - x.t.c)} นาที`
+            : `${I(x.info.icon)}${esc(x.info.name)} · กำลังไป ${esc((S().get('hospitals', w.em.hospitalId) || {}).name || 'โรงพยาบาล')}`;
         setLabel(x.lb, html); setCls(x.lb, 'veh ' + w.stage);
       });
       v.vehSeen = new Set(Object.keys(vehicles));
