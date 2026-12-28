@@ -78,8 +78,10 @@
     const q = el.querySelector('.sh-quick');
     const btn = (label, icon, fn, cls) => { const b = U.h(`<button type="button" class="btn ${cls || ''}">${I(icon)}${esc(label)}</button>`); b.addEventListener('click', fn); q.appendChild(b); };
     if (edit.care) { btn('สัญญาณชีพ', 'pulse', () => E.care.vitalsForm()); btn('บันทึกการดูแล', 'fileCheck', () => E.care.recordForm()); }
+    if (edit.care && A.canViewHealth()) btn('ส่งเวร', 'refresh', () => { location.hash = '#/care/handover'; });
     if (A.can('emergency', 'edit')) btn('แจ้งเหตุ', 'ambulance', () => { location.hash = '#/emergency'; }, 'danger');
 
+    if (me.branchId) E.handover.waiting(el, me.branchId);
     if (hasMine) {
       const seg = U.h(`<div class="row" style="margin-bottom:10px"><div class="seg view-seg"><button type="button" class="btn ${all ? '' : 'on'}" aria-pressed="${!all}">ที่ฉันดูแล</button><button type="button" class="btn ${all ? 'on' : ''}" aria-pressed="${all}">ทั้งสาขา</button></div></div>`);
       seg.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => { state.all = !!i; E.app.route(); }));

@@ -106,6 +106,7 @@
       body.innerHTML = '';
       try { t.render(body); } catch (e) { console.error(e); body.innerHTML = `<div class="alert danger">เกิดข้อผิดพลาด: ${esc(e.message)}</div>`; }
       if (onChange) onChange(t.key);
+      requestAnimationFrame(() => { const b = bar.querySelector('.active'); if (b) bar.scrollLeft = b.offsetLeft - bar.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; });   // จอแคบ: เลื่อนให้เห็นแท็บที่เปิดอยู่
     };
     tabs.forEach(t => {
       const b = U.h(`<button type="button" role="tab" data-k="${esc(t.key)}">${esc(t.label)}</button>`);

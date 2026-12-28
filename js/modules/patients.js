@@ -190,7 +190,7 @@
       { key: 'overview', label: 'ภาพรวม', render: b => overviewTab(b, p) },
       { key: 'info', label: 'ข้อมูลส่วนบุคคล', render: b => infoTab(b, p) },
       ...(health ? [{ key: 'health', label: 'ข้อมูลสุขภาพ', render: b => healthTab(b, p) }] : []),
-      ...(health && A.can('care', 'view') ? [{ key: 'care', label: 'การดูแลและยา', render: b => careTab(b, p) }] : []),
+      ...(health && A.can('care', 'view') ? [{ key: 'care', label: 'การดูแลและยา', render: b => careTab(b, p) }, { key: 'assess', label: 'แบบประเมิน', render: b => E.assess.patientTab(b, p) }, { key: 'family', label: 'รายงานให้ญาติ', render: b => E.family.patientTab(b, p) }] : []),
       { key: 'stay', label: 'การเข้าพัก', render: b => stayTab(b, p) },
       ...(A.can('revenue', 'view') || A.can('patients', 'edit') ? [{ key: 'contract', label: 'สัญญาและค่าบริการ', render: b => E.contracts.panel(b, p) }] : []),
       { key: 'timeline', label: 'ประวัติรวม', render: b => timelineTab(b, p) },
@@ -240,6 +240,7 @@
       const tasks = C.careTasks(today, null, [p.id]), td = tasks.filter(x => x.status === 'done').length;
       card(two, `งานดูแลวันนี้ <span class="small muted">ทำแล้ว ${td}/${tasks.length}</span>`, tasks.length ? `<div class="pt-bar"><i style="width:${(td / tasks.length * 100).toFixed(0)}%"></i></div><ul class="pt-list">${tasks.map(x => `<li><time>${esc(x.time)}</time><span><b>${esc(x.plan.task)}</b></span>${x.status === 'done' ? F.badge('ทำแล้ว', 'success') : x.status === 'overdue' ? F.badge('เลยเวลา', 'danger') : F.badge('รอทำ', 'muted')}</li>`).join('')}</ul>` : '<p class="muted">ไม่มีงานตามแผนวันนี้</p>')
         .appendChild(U.h('<a class="small" href="#/care">ไปหน้าตารางการดูแล ›</a>'));
+      { const c = card(main, 'ผลประเมินล่าสุด', E.assess.summary(p)); c.appendChild(U.h(`<a class="small" href="#/patients/${p.id}/assess">ดูแนวโน้มและประเมินใหม่ ›</a>`)); }
       const recs = S.find('care_records', r => r.patientId === p.id && r.type !== 'task' && r.type !== 'meal').sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))).slice(0, 4);
       if (recs.length) card(main, 'บันทึกล่าสุด', `<ul class="pt-list wide">${recs.map(r => `<li><time>${F.date(r.date).slice(0, 5)}<br>${esc(r.time || '')}</time><span><b>${esc(E.care.recTitle(r))}</b><small>${esc(E.care.recDetail(r))}</small></span>${F.statusBadge('careRecordType', r.type)}</li>`).join('')}</ul>`);
     }
@@ -410,5 +411,8 @@
   }
 
   E.patients = { openEdit };
-  E.app.register({ key: 'patients', phase: 1, render: (el, params) => params[0] ? detail(el, params[0]) : list(el) });
+  E.app.register({ key: 'patients', phase: 1, render: (el, params) => {
+    if (params[1]) { state.tab = params[1]; params.length = 1; history.replaceState(null, '', '#/patients/' + params[0]); }   // ลิงก์ #/patients/<id>/<tab>
+    return params[0] ? detail(el, params[0]) : list(el);
+  } });
 })(window.ECEMS);

@@ -1132,7 +1132,7 @@
       renderer.setSize(w, h); labelR.setSize(w, h);
       camera.aspect = w / h; camera.updateProjectionMatrix();
     }
-    const ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
+    const ro = window.ResizeObserver ? new ResizeObserver(() => requestAnimationFrame(() => { if (!v.disposed) fit(); })) : null;   // รอเฟรมถัดไป กัน ResizeObserver loop
     if (ro) ro.observe(stage); else window.addEventListener('resize', fit);
 
     /* ---- ข้อมูลเปลี่ยน → อัปเดตทันที (แท็บนี้ หรือแท็บอื่นผ่าน BroadcastChannel/storage) ---- */

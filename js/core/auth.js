@@ -48,6 +48,7 @@
     const r = A.role();
     const row = MATRIX[mod];
     if (!r || !row) return 'none';
+    if ((mod === 'care' || mod === 'meds') && !A.canViewHealth()) return 'none';   // ปิดสิทธิ์ข้อมูลสุขภาพของสำนักงานใหญ่ → ปิดทั้งเมนูดูแลและยา
     return row[ROLE_ORDER.indexOf(r)] || 'none';
   };
   A.can = (mod, level = 'view') => {

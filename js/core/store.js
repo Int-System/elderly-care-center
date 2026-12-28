@@ -17,7 +17,9 @@
     'suppliers', 'purchase_requests', 'purchase_orders', 'hospitals', 'branch_hospitals', 'emergencies',
     'quality_templates', 'quality_checks', 'complaints', 'documents',
     // Phase 4 — การเงิน (revenue = ใบแจ้งหนี้ พร้อมการรับชำระในแต่ละใบ)
-    'revenue', 'deposits', 'payroll', 'budget'
+    'revenue', 'deposits', 'payroll', 'budget',
+    // งานพยาบาลต่อยอด
+    'assessments', 'handovers', 'family_reports'
   ];
   const AUDIT_MAX = 3000;
   const QUOTA = 5 * 1024 * 1024;
@@ -54,6 +56,8 @@
     poTolerancePct: 5,          // PO จาก PR ที่อนุมัติแล้ว ยอดเกิน PR ได้ไม่เกิน % นี้ โดยไม่ต้องอนุมัติซ้ำ
     poLateDays: 0,              // เตือนเมื่อเลยวันที่คาดว่าจะได้รับสินค้า
     attachMaxKB: 400,
+    // รอบประเมินซ้ำ (วัน)
+    assessAdlDays: 90, assessBradenDays: 30, assessMorseDays: 30, assessMnaDays: 90, assessHighDays: 14,
     qualityPassPct: 80,
     // Phase 4 — การเงิน
     ssoRate: 5,                 // ประกันสังคม ฝั่งลูกจ้าง (%)
@@ -267,7 +271,8 @@
     ['complaints', 'branchId', 'branches', 'ข้อร้องเรียน/ปัญหา'], ['complaints', 'patientId', 'patients', 'ข้อร้องเรียน/ปัญหา'],
     ['documents', 'branchId', 'branches', 'เอกสาร'],
     ['revenue', 'patientId', 'patients', 'ใบแจ้งหนี้'], ['revenue', 'branchId', 'branches', 'ใบแจ้งหนี้'], ['revenue', 'contractId', 'patient_contracts', 'ใบแจ้งหนี้'],
-    ['deposits', 'patientId', 'patients', 'เงินมัดจำ'], ['payroll', 'branchId', 'branches', 'งวดเงินเดือน'], ['budget', 'branchId', 'branches', 'งบประมาณ']
+    ['deposits', 'patientId', 'patients', 'เงินมัดจำ'], ['payroll', 'branchId', 'branches', 'งวดเงินเดือน'], ['budget', 'branchId', 'branches', 'งบประมาณ'],
+    ['assessments', 'patientId', 'patients', 'ผลประเมิน'], ['family_reports', 'patientId', 'patients', 'รายงานให้ญาติ'], ['handovers', 'branchId', 'branches', 'ใบส่งเวร']
   ];
   // อ้างอิงแบบรายการ (array)
   const ARRAY_REFS = [

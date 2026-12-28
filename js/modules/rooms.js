@@ -291,7 +291,7 @@
     }));
     top.querySelector('#bq').addEventListener('input', apply);
     apply();
-    if (window.ResizeObserver) { let lw = 0; new ResizeObserver(() => { const w = wrap.clientWidth; if (w && w !== lw) { lw = w; layout(); } }).observe(wrap); }
+    if (window.ResizeObserver) { let lw = 0; new ResizeObserver(() => { const w = wrap.clientWidth; if (w && w !== lw) { lw = w; requestAnimationFrame(layout); } }).observe(wrap); }
     else requestAnimationFrame(layout);
   }
 

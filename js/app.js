@@ -302,6 +302,7 @@
       if (E.seed.needsPhase2 && E.seed.needsPhase2()) { E.seed.phase2(); up.push('การดูแล ยา เวร Home Care อุปกรณ์ คลัง อาหาร'); }
       if (E.seed.needsPhase3 && E.seed.needsPhase3()) { E.seed.phase3(); up.push('ผู้จำหน่าย จัดซื้อ โรงพยาบาล เหตุฉุกเฉิน คุณภาพ เอกสาร'); }
       if (E.seed.needsPhase4 && E.seed.needsPhase4()) { E.seed.phase4(); up.push('ใบแจ้งหนี้ การรับชำระ ค่าใช้จ่าย เงินเดือน งบประมาณ ย้อนหลัง 6 เดือน'); }
+      if (E.seed.needsNursing && E.seed.needsNursing()) { E.seed.nursing(); up.push('แบบประเมิน ใบส่งเวร รายงานให้ญาติ'); }
       if (up.length) setTimeout(() => E.ui.toast('อัปเกรดข้อมูลแล้ว: เพิ่มข้อมูลตัวอย่าง' + up.join(' และ '), 'info', 6000), 300);
     }
     if (!E.store.quotaChars()) E.store.probeQuota();

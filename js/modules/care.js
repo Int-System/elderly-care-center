@@ -275,7 +275,8 @@
       { key: 'today', label: 'ตารางการดูแลประจำวัน', render: todayTab },
       { key: 'records', label: 'บันทึกการดูแล', render: recordsTab },
       { key: 'vitals', label: 'สัญญาณชีพ', render: vitalsTab },
-      { key: 'plans', label: 'แผนการดูแล', render: plansTab }
+      { key: 'plans', label: 'แผนการดูแล', render: plansTab },
+      ...(A.canViewHealth() ? [{ key: 'handover', label: 'ส่งเวร', render: E.handover.tab }, { key: 'assess', label: 'แบบประเมิน', render: E.assess.tab }, { key: 'family', label: 'รายงานให้ญาติ', render: E.family.tab }] : [])
     ], E.app.pickTab('care', params, 'today'), k => E.app.setTab('care', k)));
   }
 
