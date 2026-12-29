@@ -201,11 +201,30 @@
   }
 
   /* แท็บภาพรวม: สิ่งที่ต้องรู้ทันทีเมื่อเปิดหน้าผู้สูงอายุ */
-  function sparkline(vals) {
+  /* การ์ดสัญญาณชีพแบบจอมอนิเตอร์: คลื่นเป็น "ภาพจำลอง" วาดตามชีพจรที่วัดล่าสุด ไม่ใช่สัญญาณจากเครื่องวัด
+     วัดเกิน 24 ชม. หรือไม่ได้อยู่ในการดูแล → เส้นนิ่ง เพื่อไม่ให้เข้าใจว่าเป็นค่าปัจจุบัน */
+  function wave(kind, bpm, live) {
+    const N = 12, W = 60;                                   // 12 จังหวะ เลื่อนทีละ 6 จังหวะ จึงต่อเนื่องไม่กระตุก
+    let d = 'M0 22';
+    if (!live) d += ` H${W * 6}`;
+    else for (let i = 0; i < N; i++) {
+      const x = i * W;
+      d += kind === 'spo2' ? ` C${x + 8} 28 ${x + 12} 6 ${x + 20} 6 C${x + 28} 6 ${x + 28} 17 ${x + 34} 16 C${x + 40} 15 ${x + 46} 22 ${x + W} 22`
+        : ` L${x + 14} 22 L${x + 19} 18 L${x + 24} 22 L${x + 28} 26 L${x + 32} 4 L${x + 36} 33 L${x + 40} 22 L${x + 48} 17 L${x + 54} 22 L${x + W} 22`;
+    }
+    const sec = (6 * 60 / Math.min(200, Math.max(30, Number(bpm) || 70))).toFixed(2);
+    return `<svg class="vt-wave ${live ? '' : 'flat'}" viewBox="0 0 ${W * 5} 36" preserveAspectRatio="none" aria-hidden="true"><path ${live ? `class="run" style="animation-duration:${sec}s"` : ''} d="${d}"/></svg>`;
+  }
+  function vtBar(val, lo, hi, nLo, nHi) {                   // แถบ + ช่วงปกติตามเกณฑ์ในตั้งค่าระบบ
+    if (val == null || val === '') return '<div class="vt-bar"></div>';
+    const x = v => Math.min(100, Math.max(0, (v - lo) / (hi - lo) * 100)).toFixed(1);
+    return `<div class="vt-bar" aria-hidden="true"><u style="left:${x(nLo)}%;width:${(x(nHi) - x(nLo)).toFixed(1)}%"></u><i style="width:${x(val)}%"></i></div>`;
+  }
+  function vtDelta(vals, dec) {
     const v = vals.filter(x => x != null && x !== '').map(Number);
-    if (v.length < 2) return '<div class="vt-sp"></div>';
-    const lo = Math.min(...v), hi = Math.max(...v), W = 120, H = 30, y = x => H - 4 - (hi === lo ? 0.5 : (x - lo) / (hi - lo)) * (H - 8), x = i => 3 + i / (v.length - 1) * (W - 8);
-    return `<svg class="vt-sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${v.map((a, i) => `${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    if (v.length < 2) return '<div class="d">&nbsp;</div>';
+    const d = v[v.length - 1] - v[v.length - 2], r = Math.abs(d).toFixed(dec || 0);
+    return `<div class="d">${Number(r) ? `${d > 0 ? '▲' : '▼'} ${r} จากครั้งก่อน` : 'เท่าครั้งก่อน'}</div>`;
   }
   function overviewTab(el, p) {
     const S = E.store, F = E.fmt, C = E.calc, U = E.ui, A = E.auth, ic = E.icon;
@@ -214,7 +233,7 @@
     const root = U.h('<div class="pt-ov"><div class="pt-main"></div><aside class="pt-side"></aside></div>');
     const main = root.querySelector('.pt-main'), side = root.querySelector('.pt-side');
     const card = (host, title, body, cls) => { const c = U.h(`<section class="card pt-card ${cls || ''}"><h3>${title}</h3>${body}</section>`); host.appendChild(c); return c; };
-    const act = (c, label, fn) => { const b = U.h(`<button type="button" class="btn sm">${esc(label)}</button>`); b.addEventListener('click', fn); let h = c.querySelector('.pt-acts'); if (!h) { h = U.h('<span class="pt-acts"></span>'); c.querySelector('h3').appendChild(h); } h.appendChild(b); };
+    const act = (c, label, fn) => { const b = U.h(`<button type="button" class="btn sm">${esc(label)}</button>`); b.addEventListener('click', fn); let h = c.querySelector('.pt-acts'); if (!h) { h = U.h('<span class="pt-acts"></span>'); c.querySelector('h3').appendChild(h); } h.appendChild(b); return b; };
 
     if (health) {
       const warn = [
@@ -226,9 +245,20 @@
     if (care) {
       const list = S.all('vitals').filter(v => v.patientId === p.id).sort((a, b) => a.at.localeCompare(b.at)).slice(-14), v = list[list.length - 1];
       const fl = v ? C.vitalFlags(v) : [], bad = (...k) => k.some(x => fl.includes(x));
-      const t = (label, val, unit, isBad, vals) => `<div class="vt ${isBad ? 'bad' : ''}"><div class="l">${label}${isBad ? '<span>ผิดปกติ</span>' : ''}</div><div class="v">${val == null ? '–' : esc(val)}<small>${unit}</small></div>${sparkline(vals)}</div>`;
-      const c = card(main, 'สัญญาณชีพล่าสุด', v ? `<div class="vt-grid">${t('ความดัน', v.sys != null ? `${v.sys}/${v.dia == null ? '–' : v.dia}` : null, 'mmHg', bad('sys', 'dia'), list.map(x => x.sys))}${t('ชีพจร', v.pulse, 'ครั้ง/นาที', bad('pulse'), list.map(x => x.pulse))}${t('อุณหภูมิ', v.temp, '°C', bad('temp'), list.map(x => x.temp))}${t('ออกซิเจน', v.spo2, '%', bad('spo2'), list.map(x => x.spo2))}</div>
-        <p class="small muted" style="margin:10px 0 0">วัดเมื่อ ${F.dateTime(v.at)} · ${esc(E.care.who(v))} · เส้นกราฟคือ ${list.length} ครั้งล่าสุด (ความดันใช้ตัวบน)</p>` : '<p class="muted">ยังไม่มีการวัดสัญญาณชีพ</p>');
+      const L = S.settings().vitalLimits, ageH = v ? (Date.now() - new Date(v.at).getTime()) / 36e5 : 0, live = !!v && ageH <= 24 && (resident || p.homecareStatus === 'active'), still = S.pref('vtStill') === 1;
+      const t = (icn, label, val, unit, isBad, vals, body, dec) => `<div class="vt ${isBad ? 'bad' : ''}"><div class="l"><b>${ic(icn)}${label}</b>${isBad ? '<span>ผิดปกติ</span>' : ''}</div><div class="v">${val == null || val === '' ? '–' : esc(val)}<small>${unit}</small></div>${body}${vtDelta(vals, dec)}</div>`;
+      const has2 = x => x != null && x !== '';
+      const c = card(main, `สัญญาณชีพล่าสุด${v ? ' <span class="vt-sim">ภาพจำลอง ไม่ใช่สัญญาณสด</span>' : ''}`, v ? `<div class="vt-grid ${still ? 'still' : ''}">
+          ${t('gauge', 'ความดัน', has2(v.sys) ? `${v.sys}/${has2(v.dia) ? v.dia : '–'}` : null, 'mmHg', bad('sys', 'dia'), list.map(x => x.sys), vtBar(v.sys, 60, 220, L.sysMin, L.sysMax))}
+          ${t('heart', 'ชีพจร', v.pulse, 'ครั้ง/นาที', bad('pulse'), list.map(x => x.pulse), wave('ecg', v.pulse, live && has2(v.pulse)))}
+          ${t('thermo', 'อุณหภูมิ', v.temp, '°C', bad('temp'), list.map(x => x.temp), vtBar(v.temp, 34, 41, L.tempMin, L.tempMax), 1)}
+          ${t('lungs', 'ออกซิเจน', v.spo2, '%', bad('spo2'), list.map(x => x.spo2), wave('spo2', v.pulse, live && has2(v.spo2)))}</div>
+        <p class="small muted" style="margin:10px 0 0">วัดเมื่อ ${F.dateTime(v.at)} · ${esc(E.care.who(v))} · คลื่นวาดจากค่าที่วัดครั้งนี้${ageH > 24 && live === false ? ' · <b class="vt-old">วัดเกิน 24 ชม. แล้ว ควรวัดใหม่</b>' : ''}</p>` : '<p class="muted">ยังไม่มีการวัดสัญญาณชีพ</p>');
+      if (live) {
+        const g = c.querySelector('.vt-grid'), b = act(c, '', () => { S.pref('vtStill', g.classList.toggle('still') ? 1 : 0); show(); });
+        const show = () => { const off = g.classList.contains('still'); b.innerHTML = ic(off ? 'play' : 'pause'); b.title = off ? 'เล่นภาพเคลื่อนไหว' : 'หยุดภาพเคลื่อนไหว'; b.setAttribute('aria-label', b.title); };
+        b.classList.add('vt-play'); show();
+      }
       if (A.can('care', 'edit')) act(c, '+ สัญญาณชีพ', () => E.care.vitalsForm({ patientId: p.id }));
       if (v) act(c, 'กราฟแนวโน้ม', () => E.care.trend(p.id));
 

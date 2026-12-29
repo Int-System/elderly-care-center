@@ -1134,3 +1134,20 @@ details.sh-fold{margin-top:18px}details.sh-fold>summary{cursor:pointer;font-weig
 @media (max-width:900px){.ho-stat{grid-template-columns:repeat(3,minmax(0,1fr))}.as-stat,.as-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.ho-wait{flex-wrap:wrap}.ho-wait .btn{width:100%}.ho-stat{grid-template-columns:repeat(2,minmax(0,1fr))}.ho-list{grid-template-columns:minmax(0,1fr)}.ho-act>*{width:100%!important}.ho-act .spacer{display:none}.as-opts label{flex-basis:100%}.fr{padding:14px}.fr-days{gap:3px}.fr-days>div{padding:6px 1px}.fr-days b{font-size:calc(14px*var(--fs))}.fr-days span{font-size:calc(10.5px*var(--fs))}}
 .tabs{scrollbar-width:thin}
+/* สัญญาณชีพแบบจอมอนิเตอร์จำลอง */
+.vt{border:1px solid transparent;overflow:hidden}
+.vt .l b{display:inline-flex;align-items:center;gap:6px;font-weight:400}.vt .l svg{width:17px;height:17px;color:var(--t-0f766e)}.vt.bad .l svg{color:var(--t-dc2626)}
+.vt .d{font-size:calc(12px*var(--fs));color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-wave{display:block;width:100%;height:36px;margin-top:4px}.vt-wave path{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.vt-wave.flat path{stroke:var(--muted);stroke-dasharray:3 5;opacity:.6}
+.vt-wave .run{animation:vtRun 6s linear infinite}
+.vt-bar{position:relative;height:8px;border-radius:5px;background:var(--border);margin:18px 0 14px}
+.vt-bar u,.vt-bar i{position:absolute;top:0;bottom:0;border-radius:5px}.vt-bar u{top:-4px;bottom:-4px;border-left:2px solid var(--muted);border-right:2px solid var(--muted);border-radius:0;opacity:.55}
+.vt-bar i{left:0;background:currentColor;transform-origin:left;animation:vtFill 1.2s ease-out both}
+.vt.bad{animation:vtWarn 1.8s ease-in-out infinite}
+.vt-grid.still .run,.vt-grid.still .vt.bad{animation-play-state:paused}.vt-grid.still .vt.bad{animation:none;border-color:var(--t-dc2626)}
+.vt-sim{font-size:calc(12px*var(--fs));font-weight:500;color:var(--warn);background:var(--warn-bg);border-radius:20px;padding:3px 10px;white-space:nowrap}
+.vt-old{color:var(--warn)}.vt-play svg{width:15px;height:15px}
+@keyframes vtRun{to{transform:translateX(-360px)}}@keyframes vtFill{from{transform:scaleX(0)}}@keyframes vtWarn{50%{border-color:var(--t-dc2626)}}
+@media (prefers-reduced-motion:reduce){.vt-wave .run,.vt-bar i{animation:none}.vt.bad{animation:none;border-color:var(--t-dc2626)}.vt-play{display:none}}
+@media print{.vt-play{display:none}.vt-wave .run,.vt.bad{animation:none}}
