@@ -154,7 +154,7 @@
     const fields = Object.keys(P).map(k => ({ key: k, label: label[k] || k, required: true, help: 'ตัวอย่างถัดไป: ' + (k === 'receipts' && E.svc.nextReceiptNo ? E.svc.nextReceiptNo(E.fmt.today()) : S.nextCode(k)) }));
     const edit = E.auth.can('settings', 'edit');
     const form = U.form(edit ? fields : fields.map(f => Object.assign({}, f, { readonly: true })), P);
-    const card = U.h('<div class="card card-pad"><h3>รูปแบบรหัสเอกสาร</h3><p class="small muted">{000} = เลขลำดับ (จำนวนหลักตามจำนวน 0) · {YYYY} = ปี พ.ศ. · {YY} = ปี พ.ศ. 2 หลัก · {MM} = เดือน — มีผลกับรายการที่สร้างใหม่เท่านั้น</p></div>');
+    const card = U.h('<div class="card card-pad"><h3>รูปแบบรหัสเอกสาร</h3><p class="small muted">{000} = เลขลำดับ (จำนวนหลักตามจำนวน 0) · {YY} = ปี ค.ศ. 2 หลัก · {YYYY} = ปี ค.ศ. 4 หลัก · {MM} = เดือน (ตามวันที่ของเอกสาร) — เลขลำดับเริ่ม 1 ใหม่เมื่อปีหรือเดือนในรหัสเปลี่ยน · มีผลกับรายการที่สร้างใหม่เท่านั้น</p></div>');
     card.appendChild(form);
     if (edit) {
       const b = U.h('<div class="row" style="margin-top:14px"><button class="btn primary">บันทึก</button></div>');

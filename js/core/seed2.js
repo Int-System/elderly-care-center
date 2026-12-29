@@ -27,7 +27,7 @@
     const id = p => p + '-' + (++seq).toString(36) + '-' + Math.floor(R() * 1e8).toString(36);
     const meta = { createdAt: nowIso, createdBy: 'ระบบ (ข้อมูลตัวอย่าง)' };
     const base = o => Object.assign({ isActive: true, createdAt: nowIso, createdBy: meta.createdBy, updatedAt: nowIso, updatedBy: meta.createdBy, version: 1 }, o);
-    const yr = nowD.getFullYear() + 543;
+    const yr = nowD.getFullYear();
     const iso = (date, hhmm) => F.localISO(C.at(date, hhmm));
     const pn = p => F.personName(p);
 
@@ -38,37 +38,37 @@
     /* ---------- สินค้าคงคลัง ---------- */
     const itemDefs = [
       // [code, name, category, unit, unitCost, minQty(per branch), supplier]
-      ['INV-0001', 'Amlodipine 5 mg', 'ยา', 'tablet', 1.5, 120, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0002', 'Metformin 500 mg', 'ยา', 'tablet', 1.2, 150, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0003', 'Simvastatin 20 mg', 'ยา', 'tablet', 2, 100, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0004', 'Aspirin 81 mg', 'ยา', 'tablet', 0.8, 100, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0005', 'Omeprazole 20 mg', 'ยา', 'capsule', 2.5, 100, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0006', 'Levodopa/Carbidopa', 'ยา', 'tablet', 6, 60, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0007', 'Donepezil 5 mg', 'ยา', 'tablet', 9, 60, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0008', 'Losartan 50 mg', 'ยา', 'tablet', 2.2, 120, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0009', 'Paracetamol 500 mg', 'ยา', 'tablet', 0.5, 200, 'บจก.เภสัชภัณฑ์สมมติ'],
-      ['INV-0010', 'ผ้าอ้อมผู้ใหญ่ ไซซ์ L', 'เวชภัณฑ์', 'piece', 14, 200, 'หจก.เวชภัณฑ์ตัวอย่าง'],
-      ['INV-0011', 'ถุงมือยางทางการแพทย์', 'เวชภัณฑ์', 'box', 120, 10, 'หจก.เวชภัณฑ์ตัวอย่าง'],
-      ['INV-0012', 'แอลกอฮอล์ 70%', 'เวชภัณฑ์', 'bottle', 45, 10, 'หจก.เวชภัณฑ์ตัวอย่าง'],
-      ['INV-0013', 'ผ้าก๊อซปลอดเชื้อ', 'เวชภัณฑ์', 'pack', 25, 30, 'หจก.เวชภัณฑ์ตัวอย่าง'],
-      ['INV-0014', 'สายให้อาหารทางจมูก', 'เวชภัณฑ์', 'piece', 85, 8, 'หจก.เวชภัณฑ์ตัวอย่าง'],
-      ['INV-0015', 'อาหารทางการแพทย์ (ผง)', 'เวชภัณฑ์', 'can', 520, 6, 'หจก.เวชภัณฑ์ตัวอย่าง'],
-      ['INV-0016', 'ข้าวหอมมะลิ', 'อาหารและวัตถุดิบ', 'kg', 38, 30, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0017', 'ไข่ไก่', 'อาหารและวัตถุดิบ', 'egg', 4, 90, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0018', 'อกไก่', 'อาหารและวัตถุดิบ', 'kg', 95, 8, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0019', 'เนื้อปลานิล', 'อาหารและวัตถุดิบ', 'kg', 110, 6, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0020', 'หมูสับ', 'อาหารและวัตถุดิบ', 'kg', 140, 6, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0021', 'ผักรวม', 'อาหารและวัตถุดิบ', 'kg', 45, 10, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0022', 'เต้าหู้ไข่', 'อาหารและวัตถุดิบ', 'piece', 12, 20, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0023', 'ฟักทอง', 'อาหารและวัตถุดิบ', 'kg', 30, 6, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0024', 'กล้วยน้ำว้า', 'อาหารและวัตถุดิบ', 'fruit', 3, 60, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0025', 'นมจืดพร่องมันเนย', 'อาหารและวัตถุดิบ', 'box', 12, 60, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0026', 'น้ำมันรำข้าว', 'อาหารและวัตถุดิบ', 'l', 65, 5, 'ร้านค้าส่งอาหารสมมติ'],
-      ['INV-0027', 'น้ำยาถูพื้นฆ่าเชื้อ', 'อุปกรณ์ทำความสะอาด', 'bottle', 89, 6, 'บจก.ทำความสะอาดตัวอย่าง'],
-      ['INV-0028', 'ถุงขยะสีดำ', 'อุปกรณ์ทำความสะอาด', 'pack', 55, 10, 'บจก.ทำความสะอาดตัวอย่าง'],
-      ['INV-0029', 'สบู่เหลวอาบน้ำ', 'ของใช้ประจำวัน', 'bottle', 95, 8, 'บจก.ทำความสะอาดตัวอย่าง'],
-      ['INV-0030', 'กระดาษทิชชูม้วน', 'ของใช้ประจำวัน', 'roll', 8, 48, 'บจก.ทำความสะอาดตัวอย่าง'],
-      ['INV-0031', 'กระดาษ A4', 'วัสดุสำนักงาน', 'ream', 115, 5, 'ร้านเครื่องเขียนสมมติ']
+      ['ITM-0001', 'Amlodipine 5 mg', 'ยา', 'tablet', 1.5, 120, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0002', 'Metformin 500 mg', 'ยา', 'tablet', 1.2, 150, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0003', 'Simvastatin 20 mg', 'ยา', 'tablet', 2, 100, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0004', 'Aspirin 81 mg', 'ยา', 'tablet', 0.8, 100, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0005', 'Omeprazole 20 mg', 'ยา', 'capsule', 2.5, 100, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0006', 'Levodopa/Carbidopa', 'ยา', 'tablet', 6, 60, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0007', 'Donepezil 5 mg', 'ยา', 'tablet', 9, 60, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0008', 'Losartan 50 mg', 'ยา', 'tablet', 2.2, 120, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0009', 'Paracetamol 500 mg', 'ยา', 'tablet', 0.5, 200, 'บจก.เภสัชภัณฑ์สมมติ'],
+      ['ITM-0010', 'ผ้าอ้อมผู้ใหญ่ ไซซ์ L', 'เวชภัณฑ์', 'piece', 14, 200, 'หจก.เวชภัณฑ์ตัวอย่าง'],
+      ['ITM-0011', 'ถุงมือยางทางการแพทย์', 'เวชภัณฑ์', 'box', 120, 10, 'หจก.เวชภัณฑ์ตัวอย่าง'],
+      ['ITM-0012', 'แอลกอฮอล์ 70%', 'เวชภัณฑ์', 'bottle', 45, 10, 'หจก.เวชภัณฑ์ตัวอย่าง'],
+      ['ITM-0013', 'ผ้าก๊อซปลอดเชื้อ', 'เวชภัณฑ์', 'pack', 25, 30, 'หจก.เวชภัณฑ์ตัวอย่าง'],
+      ['ITM-0014', 'สายให้อาหารทางจมูก', 'เวชภัณฑ์', 'piece', 85, 8, 'หจก.เวชภัณฑ์ตัวอย่าง'],
+      ['ITM-0015', 'อาหารทางการแพทย์ (ผง)', 'เวชภัณฑ์', 'can', 520, 6, 'หจก.เวชภัณฑ์ตัวอย่าง'],
+      ['ITM-0016', 'ข้าวหอมมะลิ', 'อาหารและวัตถุดิบ', 'kg', 38, 30, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0017', 'ไข่ไก่', 'อาหารและวัตถุดิบ', 'egg', 4, 90, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0018', 'อกไก่', 'อาหารและวัตถุดิบ', 'kg', 95, 8, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0019', 'เนื้อปลานิล', 'อาหารและวัตถุดิบ', 'kg', 110, 6, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0020', 'หมูสับ', 'อาหารและวัตถุดิบ', 'kg', 140, 6, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0021', 'ผักรวม', 'อาหารและวัตถุดิบ', 'kg', 45, 10, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0022', 'เต้าหู้ไข่', 'อาหารและวัตถุดิบ', 'piece', 12, 20, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0023', 'ฟักทอง', 'อาหารและวัตถุดิบ', 'kg', 30, 6, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0024', 'กล้วยน้ำว้า', 'อาหารและวัตถุดิบ', 'fruit', 3, 60, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0025', 'นมจืดพร่องมันเนย', 'อาหารและวัตถุดิบ', 'box', 12, 60, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0026', 'น้ำมันรำข้าว', 'อาหารและวัตถุดิบ', 'l', 65, 5, 'ร้านค้าส่งอาหารสมมติ'],
+      ['ITM-0027', 'น้ำยาถูพื้นฆ่าเชื้อ', 'อุปกรณ์ทำความสะอาด', 'bottle', 89, 6, 'บจก.ทำความสะอาดตัวอย่าง'],
+      ['ITM-0028', 'ถุงขยะสีดำ', 'อุปกรณ์ทำความสะอาด', 'pack', 55, 10, 'บจก.ทำความสะอาดตัวอย่าง'],
+      ['ITM-0029', 'สบู่เหลวอาบน้ำ', 'ของใช้ประจำวัน', 'bottle', 95, 8, 'บจก.ทำความสะอาดตัวอย่าง'],
+      ['ITM-0030', 'กระดาษทิชชูม้วน', 'ของใช้ประจำวัน', 'roll', 8, 48, 'บจก.ทำความสะอาดตัวอย่าง'],
+      ['ITM-0031', 'กระดาษ A4', 'วัสดุสำนักงาน', 'ream', 115, 5, 'ร้านเครื่องเขียนสมมติ']
     ];
     const items = itemDefs.map(([code, name, category, unit, unitCost, minQty, supplierName]) => base({ id: id('inv'), code, name, category, unit, unitCost, minQty, supplierName, supplierId: '', storage: category === 'ยา' ? 'ตู้ยา' : category === 'อาหารและวัตถุดิบ' ? 'ห้องครัว' : 'ห้องเก็บของ', status: 'active', note: '' }));
     const itemByName = n => items.find(i => i.name === n);
@@ -188,7 +188,7 @@
     /* ---------- Home Care: สถานที่ + ตารางในสัญญา + งานย้อนหลัง 3 เดือน / ล่วงหน้า 2 สัปดาห์ ---------- */
     const hcClients = patients.filter(p => p.customerType === 'homecare' || p.customerType === 'both');
     const locations = [], visits = [];
-    let locN = 0, hvN = 0;
+    let locN = 0;
     const hcStaffOf = br => staff.filter(s => s.branchId === br && s.homecareEnabled && s.status === 'active');
     hcClients.forEach((p, i) => {
       const br = branches.find(b => b.id === p.branchId);
@@ -230,7 +230,7 @@
         // งานที่ยังไม่มีพนักงาน 1 งาน (พรุ่งนี้) เพื่อทดสอบแจ้งเตือน
         if (!staffIds.length && (past || nowIn)) continue;
         staffIds.forEach(s => book(s, d, a, b));
-        const v = { id: id('hv'), code: `HV-${yr}-` + String(++hvN).padStart(5, '0'), patientId: p.id, branchId: p.branchId, contractId: c.id, locationId: sc.locationId, date: d, start: sc.start, end: sc.end,
+        const v = { id: id('hv'), code: '', patientId: p.id, branchId: p.branchId, contractId: c.id, locationId: sc.locationId, date: d, start: sc.start, end: sc.end,
           staffIds, status: staffIds.length ? status : 'scheduled', distanceKm: sc.distanceKm, requiredSkill: sc.requiredSkill || '', checkInAt: '', checkOutAt: '', signoffName: '', expenses: 0,
           createdAt: nowIso, createdBy: meta.createdBy, updatedAt: nowIso, updatedBy: meta.createdBy, version: 1, isActive: true };
         if (status === 'completed' || status === 'in_service') {
@@ -246,7 +246,7 @@
     const hourly = hcClients.filter(p => p.homecareStatus === 'active').map(p => contracts.find(x => x.patientId === p.id && x.businessLine === 'homecare' && x.schedule && x.schedule.days.length < 6)).filter(Boolean);
     const extraVisit = (c, d, a, b, staffIds, status, note) => {
       staffIds.forEach(s => book(s, d, a, b));
-      visits.push({ id: id('hv'), code: `HV-${yr}-` + String(++hvN).padStart(5, '0'), patientId: c.patientId, branchId: c.branchId, contractId: c.id, locationId: c.schedule.locationId, date: d, start: F.fromMin(a), end: F.fromMin(b),
+      visits.push({ id: id('hv'), code: '', patientId: c.patientId, branchId: c.branchId, contractId: c.id, locationId: c.schedule.locationId, date: d, start: F.fromMin(a), end: F.fromMin(b),
         staffIds, status, distanceKm: c.schedule.distanceKm, checkInAt: '', checkOutAt: '', signoffName: '', note, expenses: 0 });
     };
     if (hourly[0]) extraVisit(hourly[0], F.addDays(today, 1), 600, 840, [], 'scheduled', 'ลูกค้าขอเพิ่มบริการนอกตาราง');
@@ -319,7 +319,7 @@
       ['ที่นอนลมป้องกันแผลกดทับ', 'ที่นอนลม', 5500, 'ใช้งาน'], ['วอล์คเกอร์ 4 ขา', 'อุปกรณ์ช่วยเดิน', 1200, 'ใช้งาน'], ['เครื่องชั่งน้ำหนักดิจิทัล', 'เครื่องชั่งน้ำหนัก', 1500, 'ใช้งาน']
     ];
     const equipment = [], eqLogs = [], expenses = [];
-    let eqN = 0, expN = 0;
+    let eqN = 0;
     branches.forEach((br, bi) => {
       eqDefs.forEach((d, k) => {
         if (bi === 2 && k === 8) return;
@@ -342,7 +342,7 @@
       const L = (type, d, detail, cost, statusAfter) => {
         const lg = { id: id('el'), equipmentId: e.id, branchId: e.branchId, type, date: daysAgo(d), detail, vendor: cost ? e.vendor : '', cost, statusAfter };
         if (cost > 0) {
-          const ex = base({ id: id('exp'), code: `EXP-${yr}-` + String(++expN).padStart(5, '0'), date: lg.date, branchId: e.branchId, businessLine: 'residential', category: 'ค่าอุปกรณ์', subcategory: type === 'repair' ? 'ซ่อมแซม' : 'บำรุงรักษา', description: `${F.statusText('equipmentLogType', type)} ${e.name} (${e.code})`, qty: 1, unitPrice: cost, amount: cost, vendor: e.vendor, refType: 'equipment_log', refId: lg.id, status: 'approved', recordedBy: 'ระบบ (ข้อมูลตัวอย่าง)', approvedBy: 'ระบบ (สร้างอัตโนมัติ)', attachments: [], auto: true });
+          const ex = base({ id: id('exp'), code: '', date: lg.date, branchId: e.branchId, businessLine: 'residential', category: 'ค่าอุปกรณ์', subcategory: type === 'repair' ? 'ซ่อมแซม' : 'บำรุงรักษา', description: `${F.statusText('equipmentLogType', type)} ${e.name} (${e.code})`, qty: 1, unitPrice: cost, amount: cost, vendor: e.vendor, refType: 'equipment_log', refId: lg.id, status: 'approved', recordedBy: 'ระบบ (ข้อมูลตัวอย่าง)', approvedBy: 'ระบบ (สร้างอัตโนมัติ)', attachments: [], auto: true });
           expenses.push(ex); lg.expenseId = ex.id;
         }
         eqLogs.push(lg);
@@ -402,7 +402,7 @@
     });
 
     /* ---------- รับสินค้าเข้า: ยอดรับ = ยอดใช้ทั้งหมด + ยอดคงเหลือเป้าหมาย (บางรายการตั้งใจให้ใกล้หมด) ---------- */
-    const lowSet = { 0: ['INV-0002', 'INV-0010', 'INV-0018'], 1: ['INV-0007', 'INV-0013'], 2: ['INV-0015', 'INV-0028'] };
+    const lowSet = { 0: ['ITM-0002', 'ITM-0010', 'ITM-0018'], 1: ['ITM-0007', 'ITM-0013'], 2: ['ITM-0015', 'ITM-0028'] };
     const ins = [];
     branches.forEach((br, bi) => {
       items.forEach((it, k) => {
@@ -417,16 +417,16 @@
     });
     // ล็อตใกล้หมดอายุ / หมดอายุ
     const extraLot = (bi, code, qty, expiryOffset, lotNo) => { const it = items.find(i => i.code === code); ins.push({ id: id('mv'), type: 'in', itemId: it.id, branchId: branches[bi].id, qty, lot: lotNo, expiryDate: F.addDays(today, expiryOffset), unitCost: it.unitCost, note: 'รับสินค้าเข้า', date: daysAgo(150), refType: '', refId: '' }); };
-    extraLot(0, 'INV-0009', 100, 12, 'PCM-2201');
-    extraLot(1, 'INV-0025', 24, 6, 'MLK-0512');
-    extraLot(1, 'INV-0012', 4, 25, 'ALC-0098');
-    extraLot(2, 'INV-0004', 60, -4, 'ASP-1180');
+    extraLot(0, 'ITM-0009', 100, 12, 'PCM-2201');
+    extraLot(1, 'ITM-0025', 24, 6, 'MLK-0512');
+    extraLot(1, 'ITM-0012', 4, 25, 'ALC-0098');
+    extraLot(2, 'ITM-0004', 60, -4, 'ASP-1180');
     // ตรวจนับปรับยอด 1 รายการ
     const allMoves = ins.concat(moves);
-    const tis = items.find(i => i.code === 'INV-0030');
+    const tis = items.find(i => i.code === 'ITM-0030');
     allMoves.push({ id: id('mv'), type: 'adjust', itemId: tis.id, branchId: branches[0].id, qty: -6, lot: 'L' + yr + '-30', expiryDate: '', unitCost: tis.unitCost, note: 'ตรวจนับ: ของเสียหายจากน้ำรั่ว', date: daysAgo(10), refType: '', refId: '' });
     // โอนระหว่างสาขา 1 รายการ
-    const gl = items.find(i => i.code === 'INV-0011');
+    const gl = items.find(i => i.code === 'ITM-0011');
     allMoves.push({ id: id('mv'), type: 'transfer_out', itemId: gl.id, branchId: branches[1].id, qty: -3, lot: 'L' + yr + '-11', expiryDate: '', unitCost: gl.unitCost, note: `โอนไป ${branches[2].name}`, date: daysAgo(15), refType: 'transfer', refId: 'tr-demo-1' });
     allMoves.push({ id: id('mv'), type: 'transfer_in', itemId: gl.id, branchId: branches[2].id, qty: 3, lot: 'L' + yr + '-11', expiryDate: '', unitCost: gl.unitCost, note: `รับโอนจาก ${branches[1].name}`, date: daysAgo(15), refType: 'transfer', refId: 'tr-demo-1' });
     allMoves.sort((a, b) => a.date.localeCompare(b.date));
@@ -435,6 +435,7 @@
     /* ตัดฟิลด์ว่าง/ฟิลด์ระบบของรายการจำนวนมาก เพื่อประหยัดพื้นที่ LocalStorage */
     const BULK = ['stock_movements', 'med_admins', 'care_records', 'vitals', 'homecare_visits', 'shifts', 'care_assignments', 'meal_plans', 'medications', 'care_plans'];
     const slim = r => { const o = {}; Object.keys(r).forEach(k => { const v = r[k]; if (v === '' || v === null || v === undefined || v === false) return; if (['createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'version', 'isActive'].includes(k)) return; o[k] = v; }); return o; };
+    S.numberByDate('homecare_visits', visits); S.numberByDate('expenses', expenses);
     const put = (c, arr) => S.replaceAll(c, BULK.includes(c) ? arr.map(slim) : arr);
     put('inventory_items', items); put('stock_movements', allMoves);
     put('medications', medications); put('med_admins', medAdmins);

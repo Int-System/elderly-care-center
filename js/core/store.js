@@ -79,17 +79,26 @@
       { name: 'ค่าอาคารและสาธารณูปโภค', subs: [['ค่าไฟฟ้า', 1], ['ค่าน้ำ', 1], ['ค่าอินเทอร์เน็ต', 1], ['ค่าเช่า', 1], ['ค่าซ่อมแซมอาคาร', 1]] },
       { name: 'ค่าใช้จ่ายอื่น ๆ', subs: [['ค่าน้ำมัน', 0], ['ค่าขนส่ง', 0], ['ค่าเดินทาง', 0], ['ค่าใช้จ่ายเบ็ดเตล็ด', 1]] }
     ],
+    codeV: 3,                                     // รุ่นรูปแบบรหัส: 2 = ปี ค.ศ. 2 หลัก + เดือน เช่น CT-2601-0001 · 3 = สินค้าคงคลังใช้ ITM (INV เป็นใบแจ้งหนี้)
     prefixes: {
       branches: 'BR-{000}', buildings: 'BD-{000}', floors: 'FL-{000}', rooms: 'RM-{0000}', beds: 'BED-{0000}',
       patients: 'PT-{00000}', staff: 'EMP-{0000}', packages: 'PKG-{000}', service_items: 'SVC-{000}',
-      patient_contracts: 'CT-{YYYY}-{0000}', admissions: 'ADM-{YYYY}-{00000}', approvals: 'APV-{YYYY}-{0000}',
-      medications: 'RX-{00000}', service_locations: 'LOC-{0000}', homecare_visits: 'HV-{YYYY}-{00000}',
-      equipment: 'EQ-{0000}', inventory_items: 'INV-{0000}', menu_items: 'MENU-{000}', expenses: 'EXP-{YYYY}-{00000}',
-      suppliers: 'VD-{000}', purchase_requests: 'PR-{YYYY}-{0000}', purchase_orders: 'PO-{YYYY}-{0000}', hospitals: 'HOS-{000}',
-      emergencies: 'EM-{YYYY}-{0000}', quality_templates: 'QT-{00}', quality_checks: 'QC-{YYYY}-{0000}', complaints: 'CP-{YYYY}-{0000}',
-      documents: 'DOC-{YYYY}-{0000}',
-      revenue: 'INV-{YYYY}-{00000}', receipts: 'RC-{YYYY}-{00000}', deposits: 'DP-{YYYY}-{00000}', payroll: 'PAY-{YYYY}-{000}'
+      patient_contracts: 'CT-{YY}{MM}-{0000}', admissions: 'ADM-{YY}{MM}-{0000}', approvals: 'APV-{YY}{MM}-{0000}',
+      medications: 'RX-{00000}', service_locations: 'LOC-{0000}', homecare_visits: 'HV-{YY}{MM}-{0000}',
+      equipment: 'EQ-{0000}', inventory_items: 'ITM-{0000}', menu_items: 'MENU-{000}', expenses: 'EXP-{YY}{MM}-{0000}',
+      suppliers: 'VD-{000}', purchase_requests: 'PR-{YY}{MM}-{0000}', purchase_orders: 'PO-{YY}{MM}-{0000}', hospitals: 'HOS-{000}',
+      emergencies: 'EM-{YY}{MM}-{0000}', quality_templates: 'QT-{00}', quality_checks: 'QC-{YY}{MM}-{0000}', complaints: 'CP-{YY}{MM}-{0000}',
+      documents: 'DOC-{YY}{MM}-{0000}',
+      revenue: 'INV-{YY}{MM}-{0000}', receipts: 'RC-{YY}{MM}-{0000}', deposits: 'DP-{YY}{MM}-{0000}', payroll: 'PAY-{YY}{MM}-{0000}'
     }
+  };
+
+  /* รูปแบบเดิม (ปี พ.ศ. นับใหม่ทุกปี) ที่อาจบันทึกค้างอยู่ในเครื่อง → ใช้รูปแบบใหม่แทน ส่วนรูปแบบที่ผู้ใช้ตั้งเองคงไว้ */
+  const isOldPrefix = (v, def) => !!def && new RegExp('^' + def.split('-')[0] + '-\\{YYYY\\}-\\{0+\\}$').test(v);
+  /* เดือนในเลขที่เอกสารมาจากวันที่ของเอกสาร (ไม่มีวันที่ = วันนี้) */
+  const CODE_DATE = {
+    patient_contracts: 'startDate', admissions: 'date', approvals: 'requestedAt', homecare_visits: 'date', expenses: 'date', purchase_requests: 'date', purchase_orders: 'orderDate',
+    emergencies: 'at', quality_checks: 'date', complaints: 'date', documents: 'date', revenue: 'issueDate', deposits: 'date', payroll: 'payDate'
   };
 
   const cache = {};
@@ -184,7 +193,7 @@
     const a = actor();
     const now = new Date().toISOString();
     const r = Object.assign({ id: S.uuid(), isActive: true }, rec, { createdAt: now, createdBy: a.name, updatedAt: now, updatedBy: a.name, version: 1 });
-    if (!r.code && S.settings().prefixes[c]) r.code = S.nextCode(c);
+    if (!r.code && S.settings().prefixes[c]) r.code = S.nextCode(c, codeDate(c, r));
     list.push(r);
     persist(c);
     if (opts.audit !== false) S.audit('create', c, r.id, opts.summary || ('เพิ่ม ' + (r.code || r.name || r.id)), null);
@@ -220,24 +229,47 @@
 
   /* ---------- รหัสอัตโนมัติ ---------- */
   // codes: ระบุรายการรหัสที่มีอยู่เอง (เช่น เลขที่ใบเสร็จที่เก็บอยู่ภายในใบแจ้งหนี้)
-  S.nextCode = (c, dateIso, codes) => {
+  // {YYYY}/{YY} = ปี ค.ศ. · {MM} = เดือน — เลขลำดับนับแยกตามส่วนหน้า จึงเริ่ม 1 ใหม่เมื่อเดือนเปลี่ยน
+  function codeParts(c, dateIso) {
     const pat = (S.settings().prefixes || {})[c];
-    if (!pat) return '';
+    if (!pat) return null;
     const d = dateIso ? (E.fmt.parseISO(dateIso) || new Date()) : new Date();
-    const be = d.getFullYear() + 543;
-    const p = pat.replace('{YYYY}', be).replace('{YY}', String(be).slice(2)).replace('{MM}', String(d.getMonth() + 1).padStart(2, '0'));
+    const y = String(d.getFullYear());
+    const p = pat.replace('{YYYY}', y).replace('{YY}', y.slice(2)).replace('{MM}', String(d.getMonth() + 1).padStart(2, '0'));
     const m = p.match(/\{(0+)\}/);
-    if (!m) return p;
-    const head = p.slice(0, m.index), tail = p.slice(m.index + m[0].length);
+    return m ? { head: p.slice(0, m.index), tail: p.slice(m.index + m[0].length), len: m[1].length } : { fixed: p };
+  }
+  function codeMax(k, codes) {
     let max = 0;
-    (codes || load(c).map(r => r.code)).forEach(code => {
+    codes.forEach(code => {
       code = code || '';
-      if (code.startsWith(head) && code.endsWith(tail)) {
-        const n = parseInt(code.slice(head.length, code.length - tail.length), 10);
+      if (code.startsWith(k.head) && code.endsWith(k.tail)) {
+        const n = parseInt(code.slice(k.head.length, code.length - k.tail.length), 10);
         if (n > max) max = n;
       }
     });
-    return head + String(max + 1).padStart(m[1].length, '0') + tail;
+    return max;
+  }
+  const codeOf = (k, n) => k.head + String(n).padStart(k.len, '0') + k.tail;
+  function codeDate(c, r) {
+    const v = String(r[CODE_DATE[c]] || '');
+    if (v.length <= 10) return v;
+    const d = new Date(v);                                  // วันเวลาแบบ UTC → วันที่ตามเวลาท้องถิ่น
+    return isNaN(d) ? v : E.fmt.toISO(d);
+  }
+  S.nextCode = (c, dateIso, codes) => {
+    const k = codeParts(c, dateIso);
+    if (!k) return '';
+    return k.fixed || codeOf(k, codeMax(k, codes || load(c).map(r => r.code)) + 1);
+  };
+  // ให้เลขหลายรายการพร้อมกันโดยเรียงตามวันที่ (ใช้ตอนสร้างข้อมูลตัวอย่าง) — นับต่อจากเลขที่มีอยู่ใน codes
+  S.numberByDate = (c, list, codes, set) => {
+    const ctr = {}, put = set || ((r, code) => { r.code = code; });
+    list.map((r, i) => ({ r, i, d: codeDate(c, r) || String(r.date || '') })).sort((a, b) => a.d.localeCompare(b.d) || a.i - b.i).forEach(({ r, d }) => {
+      const k = codeParts(c, d);
+      if (ctr[k.head] === undefined) ctr[k.head] = codeMax(k, codes || []);
+      put(r, codeOf(k, ++ctr[k.head]));
+    });
   };
 
   /* ---------- ความสัมพันธ์ (ป้องกันการลบข้อมูลที่ถูกอ้างอิง) ---------- */
@@ -307,7 +339,11 @@
       let s = {};
       try { s = JSON.parse(localStorage.getItem(key('settings')) || '{}') || {}; } catch (e) { s = {}; }
       settingsCache = Object.assign({}, clone(DEFAULT_SETTINGS), s);
-      settingsCache.prefixes = Object.assign({}, DEFAULT_SETTINGS.prefixes, s.prefixes || {});
+      const px = Object.assign({}, s.prefixes || {});
+      if (!s.codeV) Object.keys(px).forEach(k => { if (isOldPrefix(px[k], DEFAULT_SETTINGS.prefixes[k])) px[k] = DEFAULT_SETTINGS.prefixes[k]; });
+      if ((s.codeV || 0) < 3 && /^INV-\{0+\}$/.test(px.inventory_items || '')) px.inventory_items = DEFAULT_SETTINGS.prefixes.inventory_items;
+      settingsCache.codeV = DEFAULT_SETTINGS.codeV;
+      settingsCache.prefixes = Object.assign({}, DEFAULT_SETTINGS.prefixes, px);
       settingsCache.shifts = Object.assign({}, DEFAULT_SETTINGS.shifts, s.shifts || {});
       settingsCache.vitalLimits = Object.assign({}, DEFAULT_SETTINGS.vitalLimits, s.vitalLimits || {});
     }
@@ -320,6 +356,22 @@
     settingsCache = null;
     if (opts.audit !== false) S.audit('update', 'settings', null, 'แก้ไขการตั้งค่าระบบ', diff(before, next));
     emit('settings');
+  };
+  // ข้อมูลเดิม/ไฟล์ Backup เก่า: เปลี่ยนรหัสสินค้า INV-0001 → ITM-0001 ครั้งเดียว (รายการอื่นอ้างสินค้าด้วย id จึงไม่กระทบ)
+  S.upgradeCodes = () => {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(key('settings')) || 'null'); } catch (e) { raw = null; }
+    if (!raw || (raw.codeV || 0) >= 3) return 0;
+    const items = load('inventory_items'), used = new Set(items.map(i => i.code));
+    let n = 0;
+    if (S.settings().prefixes.inventory_items === DEFAULT_SETTINGS.prefixes.inventory_items) items.forEach(i => {
+      const m = /^INV-(\d+)$/.exec(i.code || '');
+      if (m && !used.has('ITM-' + m[1])) { i.code = 'ITM-' + m[1]; n++; }
+    });
+    if (n) persist('inventory_items');
+    localStorage.setItem(key('settings'), JSON.stringify(S.settings()));
+    if (n) S.audit('update', 'inventory_items', null, `เปลี่ยนรหัสสินค้า INV- เป็น ITM- ${n} รายการ (ไม่ให้ซ้ำกับใบแจ้งหนี้)`);
+    return n;
   };
   S.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
   S.hasData = () => localStorage.getItem(key('settings')) !== null && localStorage.getItem(key('branches')) !== null;
@@ -372,6 +424,7 @@
     COLLECTIONS.forEach(c => { cache[c] = Array.isArray(obj.data[c]) ? obj.data[c] : []; persist(c); });
     localStorage.setItem(key('settings'), JSON.stringify(obj.settings || DEFAULT_SETTINGS));
     settingsCache = null;
+    S.upgradeCodes();
     S.audit('restore', 'system', null, 'กู้คืนข้อมูลจากไฟล์ Backup (' + (obj.exportedAt || '') + ')');
     emit('*');
   };

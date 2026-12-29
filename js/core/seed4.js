@@ -24,16 +24,6 @@
     let seq = 0;
     const id = p => p + '-' + (++seq).toString(36) + '-' + Math.floor(R() * 1e8).toString(36);
     const compact = (o, zeros) => { Object.keys(o).forEach(k => { const v = o[k]; if (k !== 'payments' && (v === '' || v === null || v === undefined || v === false || (zeros && v === 0) || (Array.isArray(v) && !v.length))) delete o[k]; }); return o; };
-    const codeOf = (key, date, n) => {
-      const pat = S.settings().prefixes[key], be = Number(date.slice(0, 4)) + 543;
-      const p = pat.replace('{YYYY}', be).replace('{YY}', String(be).slice(2)).replace('{MM}', date.slice(5, 7));
-      const m = p.match(/\{(0+)\}/);
-      return p.slice(0, m.index) + String(n).padStart(m[1].length, '0') + p.slice(m.index + m[0].length);
-    };
-    const numberBy = (list, key, dateOf, set) => {     // เลขที่เอกสารเรียงตามวันที่ แยกตามปี พ.ศ.
-      const ctr = {};
-      list.slice().sort((a, b) => dateOf(a).localeCompare(dateOf(b))).forEach(x => { const y = dateOf(x).slice(0, 4); ctr[y] = (ctr[y] || 0) + 1; set(x, codeOf(key, dateOf(x), ctr[y])); });
-    };
     const branches = S.all('branches').filter(b => b.status === 'active');
     const users = S.all('users'), userOf = n => users.find(u => u.username === n) || {};
     const hq = userOf('hq'), mgrs = { [branches[0].id]: userOf('managera'), [branches[1] && branches[1].id]: userOf('managerb') };
@@ -105,15 +95,15 @@
       else if (plan === 'partial') pay(inv, d1, Math.round(bal * pick([0.3, 0.5, 0.6]) / 100) * 100, m);
       else { const a = Math.round(bal * 0.6 / 100) * 100; pay(inv, d1, a, m); const d2 = F.addDays(d1, int(10, 25)); if (d2 <= today) pay(inv, d2, bal - a, m); }
     });
-    numberBy(invoices, 'revenue', i => i.issueDate, (i, code) => { i.code = code; });
+    S.numberByDate('revenue', invoices, realBilled.map(i => i.code));
     const allPays = []; invoices.forEach(i => i.payments.forEach(p => allPays.push(p)));
-    numberBy(allPays, 'receipts', p => p.date, (p, code) => { p.no = code; });
+    S.numberByDate('receipts', allPays, E.svc.allReceiptNos(), (p, code) => { p.no = code; });
     invoices.forEach(i => {
       const paid = r2(i.payments.reduce((s, p) => s + p.amount, 0));
       i.paid = paid; i.status = paid >= i.total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
       if (i.status === 'paid') i.paidDate = i.payments.map(p => p.date).sort().pop();
     });
-    numberBy(deposits, 'deposits', d => d.date, (d, code) => { d.code = code; });
+    S.numberByDate('deposits', deposits, S.all('deposits').map(d => d.code));
     invoices.sort((a, b) => a.code.localeCompare(b.code));
     S.replaceAll('revenue', invoices); S.replaceAll('deposits', deposits);
 
@@ -191,16 +181,15 @@
         }
       });
     });
-    numberBy(runs, 'payroll', r => r.payDate, (r, code) => { r.code = code; });
+    S.numberByDate('payroll', runs, S.all('payroll').map(r => r.code));
     runs.forEach(run => {
       if (run.status === 'approved') {
         run.expenseIds = V.payrollExpenseRows(run).map(x => { exp(Object.assign(x, { approvedBy: run.approvedBy, recordedBy: x.recordedBy })); return expenses[expenses.length - 1].id; });
       }
       run.lines = run.lines.map(l => { l = Object.assign({}, l); if (run.status === 'approved') { delete l.hcVisits; delete l.position; } return compact(l, true); });
     });
-    const maxExp = S.all('expenses').reduce((m, x) => Math.max(m, parseInt(String(x.code || '').split('-').pop(), 10) || 0), 0);
-    let en = maxExp;
-    expenses.sort((a, b) => a.date.localeCompare(b.date)).forEach(x => { x.code = codeOf('expenses', x.date, ++en); });
+    expenses.sort((a, b) => a.date.localeCompare(b.date));
+    S.numberByDate('expenses', expenses, S.all('expenses').map(x => x.code));
     S.replaceAll('expenses', S.all('expenses').concat(expenses));
     S.replaceAll('payroll', runs);
     S.replaceAll('homecare_visits', visits);

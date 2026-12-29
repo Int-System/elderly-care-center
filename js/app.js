@@ -298,7 +298,8 @@
   function boot() {
     if (!E.store.hasData()) E.seed.run();
     else {
-      const up = [];
+      const up = [], recoded = E.store.upgradeCodes();
+      if (recoded) setTimeout(() => E.ui.toast(`เปลี่ยนรหัสสินค้าเป็น ITM แล้ว ${recoded} รายการ`, 'info', 5000), 300);
       if (E.seed.needsPhase2 && E.seed.needsPhase2()) { E.seed.phase2(); up.push('การดูแล ยา เวร Home Care อุปกรณ์ คลัง อาหาร'); }
       if (E.seed.needsPhase3 && E.seed.needsPhase3()) { E.seed.phase3(); up.push('ผู้จำหน่าย จัดซื้อ โรงพยาบาล เหตุฉุกเฉิน คุณภาพ เอกสาร'); }
       if (E.seed.needsPhase4 && E.seed.needsPhase4()) { E.seed.phase4(); up.push('ใบแจ้งหนี้ การรับชำระ ค่าใช้จ่าย เงินเดือน งบประมาณ ย้อนหลัง 6 เดือน'); }

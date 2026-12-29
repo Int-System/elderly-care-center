@@ -22,7 +22,7 @@
       ...(kind === 'adjust' ? [{ key: 'counted', label: 'จำนวนที่นับได้จริง', type: 'number', required: true, min: 0 }]
         : [{ key: 'qty', label: 'จำนวน', type: 'number', required: true, min: 0.001 }]),
       ...(kind === 'in' ? [
-        { key: 'lot', label: 'Lot / Batch', placeholder: 'เช่น L2569-01' },
+        { key: 'lot', label: 'Lot / Batch', placeholder: 'เช่น L2601-01' },
         { key: 'expiryDate', label: 'วันหมดอายุ', type: 'date' },
         { key: 'unitCost', label: 'ราคาต่อหน่วย (บาท)', type: 'money', min: 0, placeholder: 'เว้นว่าง = ราคามาตรฐาน' },
         { key: 'date', label: 'วันที่รับ', type: 'date', required: true }

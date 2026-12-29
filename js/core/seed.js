@@ -18,7 +18,6 @@
     const base = (o) => Object.assign({ isActive: true, createdAt: now, createdBy: 'ระบบ (ข้อมูลตัวอย่าง)', updatedAt: now, updatedBy: 'ระบบ (ข้อมูลตัวอย่าง)', version: 1 }, o);
     const thaiId = () => { const d = [int(1, 3)]; for (let i = 0; i < 11; i++) d.push(int(0, 9)); let s = 0; for (let i = 0; i < 12; i++) s += d[i] * (13 - i); d.push((11 - s % 11) % 10); return d.join(''); };
     const phone = () => '0' + pick(['8', '9', '6']) + String(int(10000000, 99999999));
-    const yr = new Date().getFullYear() + 543;
 
     const maleFirst = ['สมชาย', 'สมศักดิ์', 'ประเสริฐ', 'วิชัย', 'บุญมี', 'สมบัติ', 'ประยูร', 'ชาญ', 'สุรชัย', 'มานพ', 'เสถียร', 'บุญส่ง', 'อำนวย', 'ทองดี', 'สุพจน์', 'ประสิทธิ์', 'วีระ', 'เฉลิม', 'สง่า', 'ไพโรจน์'];
     const femaleFirst = ['สมศรี', 'บุญเรือน', 'มาลี', 'ประไพ', 'สุนีย์', 'ทองใบ', 'บุญมา', 'จำเนียร', 'ละเอียด', 'สมใจ', 'อุไร', 'วันเพ็ญ', 'ประนอม', 'สายใจ', 'บัวผัน', 'ลำดวน', 'พเยาว์', 'จันทร์เพ็ญ', 'สุดา', 'ราตรี'];
@@ -137,7 +136,7 @@
 
     /* ---------- ผู้สูงอายุ / การเข้าพัก / สัญญา ---------- */
     const patients = [], admissions = [], contracts = [], history = [], approvals = [];
-    let ptN = 0, admN = 0, ctN = 0, apvN = 0;
+    let ptN = 0;
     const mkPatient = (br, o) => {
       const female = R() < 0.6;
       const level = pick(['ช่วยเหลือตัวเองได้', 'ช่วยเหลือตัวเองได้', 'ช่วยเหลือบางส่วน', 'ช่วยเหลือบางส่วน', 'ติดเตียง']);
@@ -156,10 +155,10 @@
       }, o));
       patients.push(p); return p;
     };
-    const adm = (p, type, date, extra) => admissions.push(base(Object.assign({ id: id('adm'), code: `ADM-${yr}-` + String(++admN).padStart(5, '0'), type, patientId: p.id, branchId: p.branchId, date, note: '' }, extra)));
+    const adm = (p, type, date, extra) => admissions.push(base(Object.assign({ id: id('adm'), code: '', type, patientId: p.id, branchId: p.branchId, date, note: '' }, extra)));
     const mkContract = (p, pkg, start, o) => {
       const c = base(Object.assign({
-        id: id('ct'), code: `CT-${yr}-` + String(++ctN).padStart(4, '0'), patientId: p.id, branchId: p.branchId, businessLine: pkg.businessLine, packageId: pkg.id,
+        id: id('ct'), code: '', patientId: p.id, branchId: p.branchId, businessLine: pkg.businessLine, packageId: pkg.id,
         standardPrice: pkg.price, agreedPrice: pkg.price, priceReason: '', discountType: 'none', discountValue: 0, addons: [], deposit: pkg.businessLine === 'residential' ? pkg.price : 0,
         billingCycle: pkg.unit === 'hour' ? 'per_visit' : 'monthly', billingDay: 1, creditDays: 7,
         payerName: p.emergencyName.replace(/ \(.*\)$/, ''), payerRelation: p.primaryContact, payerPhone: p.emergencyPhone, payerAddress: p.address,
@@ -204,8 +203,8 @@
         const c = mkContract(p, pkg, F.addDays(today, int(3, 10)), disc ? { agreedPrice: Math.round(pkg.price * 0.85 / 100) * 100, priceReason: 'โปรโมชันเปิดสาขา / ต่อรองราคา', status: 'pending' } : {});
         if (disc) {
           pendingCount++;
-          approvals.push(base({ id: id('apv'), code: `APV-${yr}-` + String(++apvN).padStart(4, '0'), docType: 'contract', docId: c.id, historyId: null, branchId: br.id,
-            title: `สัญญา ${c.code} ${p.firstName} ${p.lastName} — ส่วนลด 15.0%`, amount: c.agreedPrice, status: 'pending', requestedBy: 'ผู้จัดการสาขา', requestedAt: now }));
+          approvals.push(base({ id: id('apv'), code: '', docType: 'contract', docId: c.id, historyId: null, branchId: br.id,
+            title: `สัญญา {ct} ${p.firstName} ${p.lastName} — ส่วนลด 15.0%`, amount: c.agreedPrice, status: 'pending', requestedBy: 'ผู้จัดการสาขา', requestedAt: now }));
         }
       }
       for (let i = 0; i < d.maint; i++) { const b = order[k++]; b.status = 'maintenance'; b.statusNote = 'ซ่อมมอเตอร์ปรับระดับเตียง'; }
@@ -256,6 +255,8 @@
 
     /* ---------- บันทึก ---------- */
     S.clearAll(true);
+    S.numberByDate('admissions', admissions); S.numberByDate('patient_contracts', contracts); S.numberByDate('approvals', approvals);
+    approvals.forEach(a => { a.title = a.title.replace('{ct}', contracts.find(c => c.id === a.docId).code); });
     const put = (c, arr) => S.replaceAll(c, arr);
     put('branches', branches); put('buildings', buildings); put('floors', floors); put('rooms', rooms); put('beds', beds);
     put('packages', packages); put('service_items', services); put('staff', staff); put('patients', patients);
