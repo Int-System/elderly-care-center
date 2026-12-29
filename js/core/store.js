@@ -79,7 +79,7 @@
       { name: 'ค่าอาคารและสาธารณูปโภค', subs: [['ค่าไฟฟ้า', 1], ['ค่าน้ำ', 1], ['ค่าอินเทอร์เน็ต', 1], ['ค่าเช่า', 1], ['ค่าซ่อมแซมอาคาร', 1]] },
       { name: 'ค่าใช้จ่ายอื่น ๆ', subs: [['ค่าน้ำมัน', 0], ['ค่าขนส่ง', 0], ['ค่าเดินทาง', 0], ['ค่าใช้จ่ายเบ็ดเตล็ด', 1]] }
     ],
-    codeV: 3,                                     // รุ่นรูปแบบรหัส: 2 = ปี ค.ศ. 2 หลัก + เดือน เช่น CT-2601-0001 · 3 = สินค้าคงคลังใช้ ITM (INV เป็นใบแจ้งหนี้)
+    codeV: 4,                                     // รุ่นรูปแบบรหัส: 2 = ปี ค.ศ. 2 หลัก + เดือน เช่น CT-2601-0001 · 3 = สินค้าคงคลังใช้ ITM · 4 = แปลงเลขเอกสารเดิมด้วย
     prefixes: {
       branches: 'BR-{000}', buildings: 'BD-{000}', floors: 'FL-{000}', rooms: 'RM-{0000}', beds: 'BED-{0000}',
       patients: 'PT-{00000}', staff: 'EMP-{0000}', packages: 'PKG-{000}', service_items: 'SVC-{000}',
@@ -357,21 +357,38 @@
     if (opts.audit !== false) S.audit('update', 'settings', null, 'แก้ไขการตั้งค่าระบบ', diff(before, next));
     emit('settings');
   };
-  // ข้อมูลเดิม/ไฟล์ Backup เก่า: เปลี่ยนรหัสสินค้า INV-0001 → ITM-0001 ครั้งเดียว (รายการอื่นอ้างสินค้าด้วย id จึงไม่กระทบ)
+  /* ข้อมูลเดิม/ไฟล์ Backup เก่า: แปลงรหัสครั้งเดียว (รายการต่าง ๆ อ้างกันด้วย id จึงไม่กระทบความเชื่อมโยง)
+     1) สินค้า INV-0001 → ITM-0001   2) เลขเอกสารปี พ.ศ. CT-2569-0001 → CT-2601-0001 เรียงตามวันที่ของเอกสาร และแก้เลขที่อ้างในข้อความ
+     ชุดที่ผู้ใช้ตั้งรูปแบบเองจะไม่ถูกแปลง · Audit Log คงข้อความเดิมไว้เป็นประวัติ */
   S.upgradeCodes = () => {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(key('settings')) || 'null'); } catch (e) { raw = null; }
-    if (!raw || (raw.codeV || 0) >= 3) return 0;
+    if (!raw || (raw.codeV || 0) >= DEFAULT_SETTINGS.codeV) return null;
+    const P = S.settings().prefixes, D = DEFAULT_SETTINGS.prefixes, out = { items: 0, docs: 0 };
     const items = load('inventory_items'), used = new Set(items.map(i => i.code));
-    let n = 0;
-    if (S.settings().prefixes.inventory_items === DEFAULT_SETTINGS.prefixes.inventory_items) items.forEach(i => {
+    if (P.inventory_items === D.inventory_items) items.forEach(i => {
       const m = /^INV-(\d+)$/.exec(i.code || '');
-      if (m && !used.has('ITM-' + m[1])) { i.code = 'ITM-' + m[1]; n++; }
+      if (m && !used.has('ITM-' + m[1])) { i.code = 'ITM-' + m[1]; out.items++; }
     });
-    if (n) persist('inventory_items');
+    if (out.items) persist('inventory_items');
+
+    const map = {}, renumber = (c, list, get, set) => {
+      if (P[c] !== D[c]) return;
+      const old = new RegExp('^' + D[c].split('-')[0] + '-25[6-9]\\d-\\d+$');      // ปี พ.ศ. 2560–2599 เท่านั้น — เลขใหม่ของปี 2025 คือ 2501–2512 จึงไม่ปนกัน
+      S.numberByDate(c, list.filter(r => old.test(get(r) || '')), list.map(get), (r, code) => { map[get(r)] = code; set(r, code); });
+    };
+    Object.keys(CODE_DATE).forEach(c => renumber(c, load(c), r => r.code, (r, code) => { r.code = code; }));
+    renumber('receipts', load('revenue').flatMap(i => i.payments || []), p => p.no, (p, code) => { p.no = code; });
+    out.docs = Object.keys(map).length;
+    if (out.docs) COLLECTIONS.filter(c => c !== 'audit_log').forEach(c => {
+      const list = load(c), txt = JSON.stringify(list), next = txt.replace(/\b[A-Z]{2,4}-25[6-9]\d-\d{3,}\b/g, x => map[x] || x);
+      if (next !== txt) cache[c] = JSON.parse(next);
+      if (next !== txt || CODE_DATE[c]) persist(c);
+    });
     localStorage.setItem(key('settings'), JSON.stringify(S.settings()));
-    if (n) S.audit('update', 'inventory_items', null, `เปลี่ยนรหัสสินค้า INV- เป็น ITM- ${n} รายการ (ไม่ให้ซ้ำกับใบแจ้งหนี้)`);
-    return n;
+    if (out.items) S.audit('update', 'inventory_items', null, `เปลี่ยนรหัสสินค้า INV- เป็น ITM- ${out.items} รายการ (ไม่ให้ซ้ำกับใบแจ้งหนี้)`);
+    if (out.docs) S.audit('update', 'system', null, `เปลี่ยนเลขที่เอกสารปี พ.ศ. เป็นรูปแบบปี ค.ศ. + เดือน ${out.docs} รายการ`);
+    return out.items || out.docs ? out : null;
   };
   S.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
   S.hasData = () => localStorage.getItem(key('settings')) !== null && localStorage.getItem(key('branches')) !== null;
