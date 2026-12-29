@@ -644,7 +644,7 @@
       .head{display:flex;justify-content:space-between;border-bottom:2px solid #0f766e;padding-bottom:8px;margin-bottom:12px}
       .sign{display:flex;gap:40px;margin-top:48px} .sign div{flex:1;text-align:center;border-top:1px dotted #333;padding-top:6px}
       .kv td:first-child{width:28%;background:#f7f7f7} @page{size:A4;margin:14mm}</style></head><body>
-      <div class="head"><div><b>${esc(set.companyName)}</b><div class="muted">${esc(set.companyAddress || '')} โทร ${esc(set.companyPhone || '')}</div></div><div class="muted" style="text-align:right">พิมพ์เมื่อ ${E.fmt.dateTime(new Date().toISOString())}</div></div>
+      <div class="head"><div><b>${esc(set.companyName)}</b><div class="muted">${esc(set.companyAddress || '')}${set.companyPhone ? ` โทร ${esc(set.companyPhone)}` : ''}</div></div><div class="muted" style="text-align:right">พิมพ์เมื่อ ${E.fmt.dateTime(new Date().toISOString())}</div></div>
       ${bodyHtml}<p class="muted" style="margin-top:30px;font-size:11px">เอกสารจากระบบ ECEMS (Prototype) — ข้อมูลตัวอย่าง</p></body></html>`);
     d.close();
     setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { U.toast('พิมพ์ไม่สำเร็จ', 'error'); } setTimeout(() => fr.remove(), 2000); }, 300);

@@ -34,6 +34,7 @@
       { key: 'subdistrict', label: 'ตำบล/แขวง' },
       { key: 'district', label: 'อำเภอ/เขต', required: true },
       { key: 'province', label: 'จังหวัด', required: true },
+      { key: 'postcode', label: 'รหัสไปรษณีย์' },
       { key: 'phone', label: 'เบอร์โทรศัพท์', type: 'phone', required: true },
       { key: 'email', label: 'อีเมล', type: 'email' },
       { key: 'lat', label: 'ละติจูด (GPS)', type: 'number', min: -90, max: 90, step: 'any' },
@@ -50,7 +51,7 @@
       const s = C.bedStats([b.id]), p = C.patientStats([b.id]), t = C.staffStats([b.id]), mgr = E.store.get('staff', b.managerStaffId);
       const c = U.h(`<article class="card br-card ${b.status !== 'active' ? 'off' : ''}">
         ${b.image ? `<img class="br-img" src="${esc(b.image)}" alt="">` : ''}
-        <div class="br-top"><div><a href="#/branches/${b.id}"><h3>${esc(b.name)}</h3></a><div class="small muted">${esc(b.code)} · ${esc(b.district)} · ${esc(b.province)}</div></div>${F.statusBadge('branchStatus', b.status)}</div>
+        <div class="br-top"><div><a href="#/branches/${b.id}"><h3>${esc(b.name)}</h3></a><div class="small muted">${[b.code, b.district, b.province].filter(Boolean).map(esc).join(' · ')}</div></div>${F.statusBadge('branchStatus', b.status)}</div>
         <div class="br-mid">${U.ring(s.occupancyPct, F.pct(s.occupancyPct))}<div class="br-facts">
           <div class="${s.available ? 'free' : ''}"><b>${F.int(s.available)}</b><span>เตียงว่าง จาก ${F.int(s.total)}</span></div>
           <div><b>${F.int(p.current)}</b><span>ผู้เข้าพัก</span></div>
@@ -92,7 +93,7 @@
       onRowClick: b => E.app.go('#/branches/' + b.id),
       columns: [
         { key: 'code', label: 'รหัส' },
-        { key: 'name', label: 'ชื่อศูนย์', render: b => `<b>${esc(b.name)}</b><div class="small muted">${esc(b.district)} · ${esc(b.province)}</div>`, sort: b => b.name },
+        { key: 'name', label: 'ชื่อศูนย์', render: b => `<b>${esc(b.name)}</b><div class="small muted">${[b.district, b.province].filter(Boolean).map(esc).join(' · ')}</div>`, sort: b => b.name },
         { key: 'manager', label: 'ผู้จัดการสาขา', render: b => esc(F.personName(E.store.get('staff', b.managerStaffId))) },
         { key: 'beds', label: 'เตียง', align: 'right', render: b => F.int(counts(b).beds), sort: b => counts(b).beds },
         { key: 'occ', label: 'อัตราใช้เตียง', align: 'right', render: b => F.pct(E.calc.bedStats([b.id]).occupancyPct), sort: b => E.calc.bedStats([b.id]).occupancyPct || 0 },
@@ -165,7 +166,7 @@
       <div class="grid grid-2" style="margin-top:16px">
         <div class="card card-pad"><div class="profile" style="margin-bottom:12px">${b.image ? `<img src="${esc(b.image)}" alt="" style="width:120px;height:80px;object-fit:cover;border-radius:8px">` : ''}<h3>ข้อมูลศูนย์</h3></div>
           <dl class="kv">
-            <dt>ที่อยู่</dt><dd>${esc([b.address, b.subdistrict && 'ต.' + b.subdistrict, b.district && 'อ.' + b.district, b.province].filter(Boolean).join(' '))}</dd>
+            <dt>ที่อยู่</dt><dd>${esc([b.address, b.subdistrict && (/^กรุงเทพ/.test(b.province) ? 'แขวง' : 'ต.') + b.subdistrict, b.district && (/^กรุงเทพ/.test(b.province) ? 'เขต' : 'อ.') + b.district, b.province, b.postcode].filter(Boolean).join(' '))}</dd>
             <dt>โทรศัพท์</dt><dd>${esc(b.phone || '–')}</dd><dt>อีเมล</dt><dd>${esc(b.email || '–')}</dd>
             <dt>ผู้จัดการสาขา</dt><dd>${mgr ? `${esc(F.fullName(mgr))} <span class="small muted">(${esc(mgr.phone)})</span>` : '–'}</dd>
             <dt>เริ่มดำเนินงาน</dt><dd>${F.date(b.openDate)}</dd><dt>เวลาเปิด–ปิด</dt><dd>${esc(b.openTime || '–')} – ${esc(b.closeTime || '–')} น.</dd>

@@ -31,14 +31,14 @@
 
     /* ---------- สาขา ---------- */
     const branchDefs = [
-      { code: 'BR-001', name: 'สุขใจแคร์ สาขา A นนทบุรี', province: 'นนทบุรี', district: 'เมืองนนทบุรี', sub: 'บางกระสอ', lat: 13.8621, lng: 100.5144, open: daysAgo(1460),
+      { code: 'BR-001', open: daysAgo(1460),
         plan: [{ b: 'อาคาร 1', floors: [[['single', 2], ['double', 4], ['quad', 2]], [['single', 4], ['double', 2], ['quad', 1]]] }],
         occupy: 25, reserve: 1, maint: 1, unavail: 0 },
-      { code: 'BR-002', name: 'สุขใจแคร์ สาขา B บางนา', province: 'กรุงเทพมหานคร', district: 'บางนา', sub: 'บางนาเหนือ', lat: 13.6683, lng: 100.6045, open: daysAgo(980),
+      { code: 'BR-002', open: daysAgo(980),
         plan: [{ b: 'อาคาร A', floors: [[['quad', 2], ['double', 3], ['single', 2]], [['quad', 3], ['double', 2], ['single', 2]]] },
                { b: 'อาคาร B', floors: [[['quad', 2], ['double', 2], ['single', 4]]] }],
         occupy: 40, reserve: 2, maint: 1, unavail: 1 },
-      { code: 'BR-003', name: 'สุขใจแคร์ สาขา C เชียงใหม่', province: 'เชียงใหม่', district: 'เมืองเชียงใหม่', sub: 'ช้างเผือก', lat: 18.8053, lng: 98.9852, open: daysAgo(540),
+      { code: 'BR-003', open: daysAgo(540),
         plan: [{ b: 'อาคารหลัก', floors: [[['quad', 2], ['double', 2]], [['quad', 2], ['double', 2], ['single', 2]], [['quad', 1], ['double', 3], ['single', 4]]] }],
         occupy: 30, reserve: 1, maint: 0, unavail: 0 }
     ];
@@ -50,8 +50,7 @@
     const branches = [], buildings = [], floors = [], rooms = [], beds = [];
     let bdN = 0, flN = 0, rmN = 0, bedN = 0;
     branchDefs.forEach((d, bi) => {
-      const br = base({ id: id('br'), code: d.code, name: d.name, image: '', address: `${100 + bi * 23}/${bi + 5} หมู่ ${bi + 2} ถนนสุขใจ`, province: d.province, district: d.district, subdistrict: d.sub,
-        lat: d.lat, lng: d.lng, phone: '02' + String(5550100 + bi * 111), email: `branch${String.fromCharCode(97 + bi)}@sukjaicare.example`, managerStaffId: null, openDate: d.open,
+      const br = base({ id: id('br'), code: d.code, image: '', ...S.BRANCH_INFO[bi], managerStaffId: null, openDate: d.open,
         openTime: '08:00', closeTime: '20:00', status: 'active', note: '' });
       branches.push(br);
       d.plan.forEach(pb => {
@@ -106,7 +105,7 @@
       const s = base(Object.assign({
         id: id('emp'), code: 'EMP-' + String(++empN).padStart(4, '0'), branchId: br.id, photo: '',
         prefix: female ? 'นางสาว' : 'นาย', firstName: female ? pick(youngF) : pick(youngM), lastName: pick(last),
-        gender: female ? 'F' : 'M', position, employmentType: 'ประจำ', phone: phone(), address: `${int(1, 300)} ${br.district} ${br.province}`,
+        gender: female ? 'F' : 'M', position, employmentType: 'ประจำ', phone: phone(), address: `${int(1, 300)} ${br.district ? br.district + ' ' : ''}${br.province}`,
         startDate: daysAgo(int(60, 1400)), payType: 'monthly', rate: 0, otRate: 0, dayOff: pick(['อาทิตย์', 'จันทร์', 'พุธ', 'เสาร์']),
         license: '', licenseExpiry: '', homecareEnabled: false, skills: '', area: '', vehicle: '', hcRate: null, hcAllowance: null, status: 'active'
       }, overrides));
@@ -145,7 +144,7 @@
       const p = base(Object.assign({
         id: id('pt'), code: 'PT-' + String(++ptN).padStart(5, '0'), branchId: br.id, photo: '', prefix: female ? 'นาง' : 'นาย',
         firstName: female ? pick(femaleFirst) : pick(maleFirst), lastName: pick(last), gender: female ? 'F' : 'M',
-        birthDate: F.addDays(today, -int(65 * 365, 95 * 365)), nationalId: thaiId(), address: `${int(1, 400)}/${int(1, 99)} ${br.district} ${br.province}`,
+        birthDate: F.addDays(today, -int(65 * 365, 95 * 365)), nationalId: thaiId(), address: `${int(1, 400)}/${int(1, 99)} ${br.district ? br.district + ' ' : ''}${br.province}`,
         phone: R() < 0.5 ? phone() : '', emergencyName: `${pick(youngF.concat(youngM))} ${pick(last)} (${rel})`, emergencyPhone: phone(),
         primaryContact: rel, customerType: 'residential', status: 'waiting', homecareStatus: null, bedId: null, admitDate: null, dischargeDate: null,
         careLevel: level, diseases: dz.join(', '), drugAllergies: pick(allergies), regularMeds: [pick(meds), pick(meds)].filter((v, i, a) => a.indexOf(v) === i).join(', '),

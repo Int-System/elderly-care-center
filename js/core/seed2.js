@@ -188,14 +188,15 @@
     /* ---------- Home Care: สถานที่ + ตารางในสัญญา + งานย้อนหลัง 3 เดือน / ล่วงหน้า 2 สัปดาห์ ---------- */
     const hcClients = patients.filter(p => p.customerType === 'homecare' || p.customerType === 'both');
     const locations = [], visits = [];
+    const AREA = { lat: 13.72, lng: 100.35 };      // จุดกลางโดยประมาณของย่าน ใช้กับที่อยู่ลูกค้าสมมติเท่านั้น
     let locN = 0;
     const hcStaffOf = br => staff.filter(s => s.branchId === br && s.homecareEnabled && s.status === 'active');
     hcClients.forEach((p, i) => {
       const br = branches.find(b => b.id === p.branchId);
       const loc = base({ id: id('loc'), code: 'LOC-' + String(++locN).padStart(4, '0'), patientId: p.id, branchId: p.branchId, name: 'บ้านลูกค้า', address: p.address, landmark: pick(['ตรงข้ามร้านสะดวกซื้อ', 'ซอยถัดจากวัด', 'หมู่บ้านจัดสรร ประตู 2', 'ใกล้ตลาดสด']),
-        lat: br.lat + (R() - 0.5) * 0.06, lng: br.lng + (R() - 0.5) * 0.06, distanceKm: int(3, 18), contactName: p.emergencyName, contactPhone: p.emergencyPhone, cautions: pick(['มีสุนัขในบ้าน', 'บ้าน 2 ชั้น ผู้สูงอายุอยู่ชั้นล่าง', 'จอดรถหน้าบ้านไม่ได้ ให้จอดในซอย', '']), nearestHospital: 'โรงพยาบาลสมมติ (ใกล้บ้านลูกค้า)', status: 'active' });
+        lat: (br.lat || AREA.lat) + (R() - 0.5) * 0.06, lng: (br.lng || AREA.lng) + (R() - 0.5) * 0.06, distanceKm: int(3, 18), contactName: p.emergencyName, contactPhone: p.emergencyPhone, cautions: pick(['มีสุนัขในบ้าน', 'บ้าน 2 ชั้น ผู้สูงอายุอยู่ชั้นล่าง', 'จอดรถหน้าบ้านไม่ได้ ให้จอดในซอย', '']), nearestHospital: 'โรงพยาบาลสมมติ (ใกล้บ้านลูกค้า)', status: 'active' });
       locations.push(loc);
-      if (i === 1) locations.push(base({ id: id('loc'), code: 'LOC-' + String(++locN).padStart(4, '0'), patientId: p.id, branchId: p.branchId, name: 'บ้านบุตรสาว (ช่วงวันหยุด)', address: `${int(10, 90)} ${br.district} ${br.province}`, landmark: 'คอนโดชั้น 5', lat: br.lat + 0.02, lng: br.lng - 0.02, distanceKm: int(5, 15), contactName: p.emergencyName, contactPhone: p.emergencyPhone, cautions: 'แลกบัตรที่นิติบุคคล', nearestHospital: '', status: 'active' }));
+      if (i === 1) locations.push(base({ id: id('loc'), code: 'LOC-' + String(++locN).padStart(4, '0'), patientId: p.id, branchId: p.branchId, name: 'บ้านบุตรสาว (ช่วงวันหยุด)', address: `${int(10, 90)} ${br.district ? br.district + ' ' : ''}${br.province}`, landmark: 'คอนโดชั้น 5', lat: (br.lat || AREA.lat) + 0.02, lng: (br.lng || AREA.lng) - 0.02, distanceKm: int(5, 15), contactName: p.emergencyName, contactPhone: p.emergencyPhone, cautions: 'แลกบัตรที่นิติบุคคล', nearestHospital: '', status: 'active' }));
       const c = contracts.find(x => x.patientId === p.id && x.businessLine === 'homecare');
       if (!c) return;
       const pkg = packages.find(k => k.id === c.packageId);

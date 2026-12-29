@@ -300,6 +300,7 @@
     else {
       const up = [], recoded = E.store.upgradeCodes();
       if (recoded) setTimeout(() => E.ui.toast(`เปลี่ยนเป็นเลขรูปแบบใหม่แล้ว: ${[recoded.docs && `เอกสาร ${E.fmt.int(recoded.docs)} รายการ`, recoded.items && `สินค้า ${recoded.items} รายการ`].filter(Boolean).join(' · ')}`, 'info', 6000), 300);
+      if (E.store.upgradeNames()) setTimeout(() => E.ui.toast('เปลี่ยนชื่อศูนย์และสาขาเป็นบ้านพรรณ์นลินแล้ว', 'info', 6000), 300);
       if (E.seed.needsPhase2 && E.seed.needsPhase2()) { E.seed.phase2(); up.push('การดูแล ยา เวร Home Care อุปกรณ์ คลัง อาหาร'); }
       if (E.seed.needsPhase3 && E.seed.needsPhase3()) { E.seed.phase3(); up.push('ผู้จำหน่าย จัดซื้อ โรงพยาบาล เหตุฉุกเฉิน คุณภาพ เอกสาร'); }
       if (E.seed.needsPhase4 && E.seed.needsPhase4()) { E.seed.phase4(); up.push('ใบแจ้งหนี้ การรับชำระ ค่าใช้จ่าย เงินเดือน งบประมาณ ย้อนหลัง 6 เดือน'); }

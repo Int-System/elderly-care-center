@@ -25,9 +25,9 @@
   const QUOTA = 5 * 1024 * 1024;
 
   const DEFAULT_SETTINGS = {
-    companyName: 'สุขใจแคร์ กรุ๊ป (สำนักงานใหญ่)',
-    companyAddress: '99/9 ถนนตัวอย่าง แขวงตัวอย่าง เขตตัวอย่าง กรุงเทพมหานคร 10000',
-    companyPhone: '020000000',
+    companyName: 'บ้านพรรณ์นลิน',
+    companyAddress: '',
+    companyPhone: '',
     companyTaxId: '',
     dateEra: 'ce',
     occupancyWarnPct: 90,
@@ -390,6 +390,43 @@
     if (out.docs) S.audit('update', 'system', null, `เปลี่ยนเลขที่เอกสารปี พ.ศ. เป็นรูปแบบปี ค.ศ. + เดือน ${out.docs} รายการ`);
     return out.items || out.docs ? out : null;
   };
+  /* ---------- ชื่อศูนย์และสาขา ----------
+   * ที่อยู่มาจากข้อมูลที่ผู้ใช้ให้มา · เขต โทรศัพท์ และพิกัดที่ยังไม่ยืนยันเว้นว่างไว้ ไม่ใส่ค่าสมมติในชื่อศูนย์จริง */
+  S.BRANCH_INFO = [
+    { name: 'บ้านพรรณ์นลิน สาขามณฑล 7', address: '22/8 ม.6 หมู่บ้านมณฑล 7 ซอย 1 ถนนคลองทวีวัฒนา', postcode: '10160', subdistrict: '', district: '', province: 'กรุงเทพมหานคร', phone: '', email: '', lat: null, lng: null },
+    { name: 'บ้านพรรณ์นลิน สาขามณฑล 3', address: '17/16 หมู่บ้านมณฑล 3', postcode: '10160', subdistrict: 'หนองค้างพลู', district: 'หนองแขม', province: 'กรุงเทพมหานคร', phone: '', email: '', lat: null, lng: null },
+    { name: 'บ้านพรรณ์นลิน สาขาอรุณสุนทรี', address: 'รอยืนยันที่ตั้ง (โซนพุทธมณฑล/บางแค)', postcode: '', subdistrict: '', district: '', province: 'กรุงเทพมหานคร', phone: '', email: '', lat: null, lng: null }
+  ];
+  const OLD_COMPANY = { companyName: 'สุขใจแคร์ กรุ๊ป (สำนักงานใหญ่)', companyAddress: '99/9 ถนนตัวอย่าง แขวงตัวอย่าง เขตตัวอย่าง กรุงเทพมหานคร 10000', companyPhone: '020000000' };
+  const OLD_BRANCH = [
+    { name: 'สุขใจแคร์ สาขา A นนทบุรี', address: '100/5 หมู่ 2 ถนนสุขใจ', subdistrict: 'บางกระสอ', district: 'เมืองนนทบุรี', province: 'นนทบุรี', phone: '025550100', email: 'brancha@sukjaicare.example', lat: 13.8621, lng: 100.5144 },
+    { name: 'สุขใจแคร์ สาขา B บางนา', address: '123/6 หมู่ 3 ถนนสุขใจ', subdistrict: 'บางนาเหนือ', district: 'บางนา', province: 'กรุงเทพมหานคร', phone: '025550211', email: 'branchb@sukjaicare.example', lat: 13.6683, lng: 100.6045 },
+    { name: 'สุขใจแคร์ สาขา C เชียงใหม่', address: '146/7 หมู่ 4 ถนนสุขใจ', subdistrict: 'ช้างเผือก', district: 'เมืองเชียงใหม่', province: 'เชียงใหม่', phone: '025550322', email: 'branchc@sukjaicare.example', lat: 18.8053, lng: 98.9852 }
+  ];
+  const OLD_HOSPITAL = {
+    'โรงพยาบาลรัฐตัวอย่างนนทบุรี': 'โรงพยาบาลรัฐตัวอย่าง 1', 'โรงพยาบาลเอกชนสมมติ แคราย': 'โรงพยาบาลเอกชนสมมติ 1', 'คลินิกเวชกรรมตัวอย่าง บางกระสอ': 'คลินิกเวชกรรมตัวอย่าง',
+    'โรงพยาบาลเอกชนสมมติ บางนา': 'โรงพยาบาลเอกชนสมมติ 2', 'โรงพยาบาลรัฐตัวอย่าง สมุทรปราการ': 'โรงพยาบาลรัฐตัวอย่าง 2',
+    'โรงพยาบาลมหาวิทยาลัยสมมติ เชียงใหม่': 'โรงพยาบาลมหาวิทยาลัยสมมติ', 'โรงพยาบาลเอกชนตัวอย่าง ช้างเผือก': 'โรงพยาบาลเอกชนสมมติ 3', 'ศูนย์บริการสาธารณสุขตัวอย่าง ช้างเผือก': 'ศูนย์บริการสาธารณสุขตัวอย่าง'
+  };
+  /* ข้อมูลเดิมในเครื่องที่ยังใช้ชื่อสมมติ → เปลี่ยนเฉพาะช่องที่ยังเป็นค่าเริ่มต้นเดิม ช่องที่ผู้ใช้แก้เองไม่แตะ */
+  S.upgradeNames = () => {
+    const set = S.settings(), ck = Object.keys(OLD_COMPANY).filter(k => set[k] === OLD_COMPANY[k]);
+    const hit = OLD_BRANCH.map((o, i) => [load('branches').find(b => b.name === o.name), o, S.BRANCH_INFO[i]]).filter(x => x[0]);
+    if (!ck.length && !hit.length) return null;
+    if (ck.length) { ck.forEach(k => { set[k] = DEFAULT_SETTINGS[k]; }); localStorage.setItem(key('settings'), JSON.stringify(set)); }
+    if (hit.length) {
+      hit.forEach(([b, o, n]) => { if (b.address === o.address && !b.postcode) b.postcode = n.postcode; Object.keys(o).forEach(k => { if (b[k] === o[k]) b[k] = n[k]; }); });
+      persist('branches');
+      const map = Object.assign({}, OLD_HOSPITAL); hit.forEach(([, o, n]) => { map[o.name] = n.name; });
+      COLLECTIONS.filter(c => c !== 'audit_log').forEach(c => {
+        const txt = JSON.stringify(load(c)); let next = txt;
+        Object.keys(map).forEach(k => { next = next.split(k).join(map[k]); });
+        if (next !== txt) { cache[c] = JSON.parse(next); persist(c); }
+      });
+    }
+    S.audit('update', 'system', null, `เปลี่ยนชื่อศูนย์ตัวอย่างเป็นบ้านพรรณ์นลิน (${hit.length} สาขา)`);
+    return { branches: hit.length, company: ck.length };
+  };
   S.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
   S.hasData = () => localStorage.getItem(key('settings')) !== null && localStorage.getItem(key('branches')) !== null;
 
@@ -441,7 +478,7 @@
     COLLECTIONS.forEach(c => { cache[c] = Array.isArray(obj.data[c]) ? obj.data[c] : []; persist(c); });
     localStorage.setItem(key('settings'), JSON.stringify(obj.settings || DEFAULT_SETTINGS));
     settingsCache = null;
-    S.upgradeCodes();
+    S.upgradeCodes(); S.upgradeNames();
     S.audit('restore', 'system', null, 'กู้คืนข้อมูลจากไฟล์ Backup (' + (obj.exportedAt || '') + ')');
     emit('*');
   };
